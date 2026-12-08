@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Sistema oficial de credenciamento, lista de presença e sorteio auditável do HOLOC / UFMA.">
+  <title>HOLOC Eventos — Credenciamento e Sorteio | UFMA</title>
+  <link rel="icon" type="image/png" href="assets/img/logo-holoc.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+  <!-- =====================================================================
+       Cabeçalho Institucional e Navegação Principal
+       ===================================================================== -->
+  <header class="app-header">
+    <div class="header-content">
+      <div class="header-top-row">
+        <div class="brand-block">
+          <img
+            src="assets/img/Logo Holoc novo branco.svg"
+            alt="Logo HOLOC UFMA"
+            class="brand-logo-svg"
+          >
+          <div class="brand-info">
+            <span class="brand-subtitle">UFMA • Laboratório de Hospitalidade e Lazer</span>
+            <h1 class="brand-title">HOLOC Eventos</h1>
+          </div>
+        </div>
+
+        <div id="live-status-pill" class="live-status-pill" title="Status da sincronização em tempo real">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="live-status-text">Conectando...</span>
+        </div>
+      </div>
+
+      <nav class="main-nav" role="tablist" aria-label="Navegação do sistema de eventos">
+        <button
+          type="button"
+          class="nav-tab active"
+          data-tab="inscricao"
+          role="tab"
+          aria-selected="true"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+          <span>Inscrição</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab"
+          data-tab="inscritos"
+          role="tab"
+          aria-selected="false"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Inscritos</span>
+          <span class="tab-lock-icon" aria-hidden="true">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab"
+          data-tab="sorteio"
+          role="tab"
+          aria-selected="false"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="7"></circle>
+            <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline>
+          </svg>
+          <span>Sorteio</span>
+          <span class="tab-lock-icon" aria-hidden="true">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab"
+          data-tab="organizacao"
+          role="tab"
+          aria-selected="false"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Organização</span>
+          <span class="tab-lock-icon" aria-hidden="true">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       Conteúdo Principal (4 Abas)
+       ===================================================================== -->
+  <main class="app-container">
+    <!-- ===================================================================
+         ABA 1: INSCRIÇÃO (Pública)
+         =================================================================== -->
+    <section id="tab-inscricao" class="tab-panel active" role="tabpanel">
+      <article class="event-hero-card">
+        <div class="event-hero-media">
+          <img
+            id="hero-event-banner"
+            src="assets/img/Logo Holoc novo branco.svg"
+            alt="Arte oficial do evento HOLOC"
+          >
+        </div>
+        <div class="event-hero-content">
+          <h2 id="hero-event-title">Evento HOLOC / UFMA</h2>
+          <p id="hero-event-desc">
+            Preencha seus dados abaixo para confirmar sua inscrição no evento.
+          </p>
+          <div class="event-hero-badges">
+            <span id="hero-event-date" class="badge badge-primary">
+              <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>Data a definir</span>
+            </span>
+
+            <span id="hero-event-location" class="badge badge-neutral">
+              <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+              <span>UFMA — São Luís, MA</span>
+            </span>
+
+            <span id="hero-event-status" class="badge badge-success">
+              <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+              <span>Inscrições Abertas</span>
+            </span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Formulário de Inscrição na Hora -->
+      <div class="card card-accent-teal">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="8.5" cy="7" r="4"></circle>
+                <line x1="20" y1="8" x2="20" y2="14"></line>
+                <line x1="23" y1="11" x2="17" y2="11"></line>
+              </svg>
+              <span>Credenciamento / Inscrição no Evento</span>
+            </h3>
+            <p class="card-subtitle">
+              Ainda não se inscreveu pelo formulário prévio? Faça seu cadastro rápido aqui.
+            </p>
+          </div>
+        </div>
+
+        <div
+          id="inscricao-closed-alert"
+          class="consulta-result hidden"
+          style="border-color:var(--danger-border);background:var(--danger-soft);color:var(--danger);margin-bottom:1rem;"
+        >
+          <strong>Inscrições encerradas:</strong> O cadastro online para este evento foi fechado pela organização.
+        </div>
+
+        <form id="form-inscricao" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="inscricao-nome">
+              Nome Completo <span class="required">*</span>
+            </label>
+            <input
+              type="text"
+              id="inscricao-nome"
+              class="form-control"
+              placeholder="Ex.: Maria da Silva Santos"
+              autocomplete="name"
+              required
+            >
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="inscricao-email">
+                E-mail <span class="required">*</span>
+              </label>
+              <input
+                type="email"
+                id="inscricao-email"
+                class="form-control"
+                placeholder="seuemail@exemplo.com"
+                autocomplete="email"
+                required
+              >
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="inscricao-documento">
+                CPF ou Matrícula UFMA <span class="required">*</span>
+              </label>
+              <input
+                type="text"
+                id="inscricao-documento"
+                class="form-control"
+                placeholder="Somente números ou código de matrícula"
+                required
+              >
+              <span class="form-help">Utilizado para evitar duplicidade e validar sua participação nos sorteios.</span>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-inscricao" class="btn btn-primary btn-lg">
+            <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Confirmar Inscrição</span>
+          </button>
+        </form>
+
+        <div id="inscricao-feedback" class="consulta-result hidden" aria-live="polite"></div>
+      </div>
+
+      <!-- Consulta Rápida de Inscrição -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span>Consultar Minha Inscrição</span>
+            </h3>
+            <p class="card-subtitle">
+              Verifique se sua inscrição prévia (Google Forms ou site) já consta na lista e se sua presença foi confirmada.
+            </p>
+          </div>
+        </div>
+
+        <form id="form-consulta" class="consulta-form" novalidate>
+          <input
+            type="text"
+            id="consulta-termo"
+            class="form-control"
+            placeholder="Digite seu e-mail, CPF ou número de matrícula..."
+            aria-label="E-mail, CPF ou matrícula para consulta"
+          >
+          <button type="submit" class="btn btn-outline">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span>Consultar</span>
+          </button>
+        </form>
+
+        <div id="consulta-resultado" class="consulta-result hidden" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 2: INSCRITOS & CHECK-IN (Nível 1)
+         =================================================================== -->
+    <section id="tab-inscritos" class="tab-panel" role="tabpanel">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total de Inscritos</div>
+          <div id="stat-total-inscritos" class="stat-value">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Presentes (Check-in)</div>
+          <div id="stat-total-presentes" class="stat-value" style="color:var(--emerald);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Aguardando Check-in</div>
+          <div id="stat-total-ausentes" class="stat-value" style="color:var(--text-muted);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Contemplados Sorteio</div>
+          <div id="stat-total-sorteados" class="stat-value" style="color:var(--accent);">0</div>
+        </div>
+      </div>
+
+      <div class="toolbar-card">
+        <div class="toolbar-filters">
+          <input
+            type="search"
+            id="inscritos-search"
+            class="form-control"
+            placeholder="Buscar por nome, e-mail, CPF ou matrícula..."
+            aria-label="Buscar participante"
+          >
+          <select id="inscritos-filter-status" class="form-control" aria-label="Filtrar status">
+            <option value="todos">Todos os inscritos</option>
+            <option value="presentes">Apenas presentes</option>
+            <option value="ausentes">Aguardando check-in</option>
+            <option value="sorteados">Já sorteados</option>
+            <option value="forms">Importados (Google Forms)</option>
+            <option value="site">Cadastrados no Credenciamento</option>
+          </select>
+        </div>
+
+        <div class="toolbar-actions">
+          <button type="button" id="btn-novo-inscrito-rapido" class="btn btn-primary btn-sm">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Cadastro Rápido</span>
+          </button>
+          <button type="button" id="btn-exportar-inscritos-csv" class="btn btn-outline btn-sm">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Exportar CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card card-accent-teal">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                <path d="M9 14l2 2 4-4"></path>
+              </svg>
+              <span>Lista de Credenciamento e Presença</span>
+            </h3>
+            <p class="card-subtitle">Confirme a entrada dos participantes em tempo real.</p>
+          </div>
+          <span id="inscritos-filtered-count" class="badge badge-primary">0 de 0</span>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Participante</th>
+                <th>E-mail</th>
+                <th>CPF / Matrícula</th>
+                <th>Presença</th>
+                <th style="text-align:right;">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="inscritos-table-body">
+              <tr>
+                <td colspan="5" class="empty-state">Carregando participantes...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 3: SORTEIO AUDITÁVEL (Nível 1)
+         =================================================================== -->
+    <section id="tab-sorteio" class="tab-panel" role="tabpanel">
+      <div class="sorteio-grid">
+        <!-- Painel de Configuração do Sorteio -->
+        <div class="card card-accent-amber sorteio-controls-card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">
+                <svg class="icon-svg" style="color:var(--accent);" viewBox="0 0 24 24" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14"></line>
+                  <line x1="4" y1="10" x2="4" y2="3"></line>
+                  <line x1="12" y1="21" x2="12" y2="12"></line>
+                  <line x1="12" y1="8" x2="12" y2="3"></line>
+                  <line x1="20" y1="21" x2="20" y2="16"></line>
+                  <line x1="20" y1="12" x2="20" y2="3"></line>
+                  <line x1="1" y1="14" x2="7" y2="14"></line>
+                  <line x1="9" y1="8" x2="15" y2="8"></line>
+                  <line x1="17" y1="16" x2="23" y2="16"></line>
+                </svg>
+                <span>Parâmetros do Sorteio</span>
+              </h3>
+              <p class="card-subtitle">Defina os critérios de elegibilidade.</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="sorteio-premio">
+              Descrição do Prêmio / Brinde (opcional)
+            </label>
+            <input
+              type="text"
+              id="sorteio-premio"
+              class="form-control"
+              placeholder="Ex.: Kit HOLOC / Livro / Certificado Destaque"
+            >
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="sorteio-apenas-presentes" checked>
+              <span>Sortear apenas entre participantes presentes</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="sorteio-excluir-sorteados" checked>
+              <span>Excluir participantes já sorteados anteriormente</span>
+            </label>
+          </div>
+
+          <div class="eligible-counter-box">
+            <span>Participantes aptos neste critério:</span>
+            <strong id="sorteio-elegiveis-count">0</strong>
+          </div>
+
+          <button
+            type="button"
+            id="btn-realizar-sorteio"
+            class="btn btn-accent btn-lg"
+            style="width:100%;margin-bottom:0.75rem;"
+            disabled
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="16 3 21 3 21 8"></polyline>
+              <line x1="4" y1="20" x2="21" y2="3"></line>
+              <polyline points="21 16 21 21 16 21"></polyline>
+              <line x1="15" y1="15" x2="21" y2="21"></line>
+              <line x1="4" y1="4" x2="9" y2="9"></line>
+            </svg>
+            <span>Realizar Sorteio</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-resetar-sorteados"
+            class="btn btn-outline btn-sm"
+            style="width:100%;"
+          >
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+            <span>Liberar Já Sorteados (Admin)</span>
+          </button>
+        </div>
+
+        <!-- Palco do Sorteio + Histórico Auditável -->
+        <div>
+          <div class="card card-accent-teal sorteio-stage-card">
+            <div class="sorteio-header-bar">
+              <div>
+                <h3 class="card-title">
+                  <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <polyline points="9 12 11 14 15 10"></polyline>
+                  </svg>
+                  <span>Palco do Sorteio Oficial</span>
+                </h3>
+                <p class="card-subtitle">Entropia criptográfica via Web Crypto API + Prova SHA-256</p>
+              </div>
+              <button type="button" id="btn-toggle-projection" class="btn btn-outline btn-sm">
+                <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                  <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+                <span>Modo Telão (Projeção)</span>
+              </button>
+            </div>
+
+            <div id="raffle-stage" class="raffle-stage" aria-live="polite">
+              <span class="winner-badge">
+                <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <polyline points="9 12 11 14 15 10"></polyline>
+                </svg>
+                <span>Pronto para Sortear</span>
+              </span>
+              <div class="winner-name" style="font-size:1.55rem;">Clique em "Realizar Sorteio"</div>
+              <div class="winner-meta">
+                Seleção aleatória criptográfica via <code>crypto.getRandomValues()</code> com registro SHA-256
+              </div>
+            </div>
+
+            <div id="raffle-audit-box" class="audit-box hidden"></div>
+          </div>
+
+          <div class="card sorteio-history-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">
+                  <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  <span>Histórico Auditável de Sorteios</span>
+                </h3>
+                <p class="card-subtitle">Todos os resultados ficam registrados com carimbo de data/hora e hash SHA-256.</p>
+              </div>
+              <span id="sorteio-history-count" class="badge badge-primary">0 realizado(s)</span>
+            </div>
+
+            <div id="sorteio-history-list" class="history-list">
+              <div class="empty-state">Nenhum sorteio realizado neste evento ainda.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 4: ORGANIZAÇÃO & IMPORTAÇÃO (Nível 2 — Acesso Administrativo)
+         =================================================================== -->
+    <section id="tab-organizacao" class="tab-panel" role="tabpanel">
+      <div id="org-admin-session-bar" class="toolbar-card hidden" style="border-color:var(--primary-border);">
+        <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+          <span class="badge badge-success">Sessão Administrativa Ativa</span>
+          <span id="org-admin-email-label" style="font-size:0.88rem;color:var(--text-secondary);font-weight:600;">
+            admin@holoc.ufma.br
+          </span>
+        </div>
+        <button type="button" id="btn-admin-logout" class="btn btn-secondary btn-sm">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Sair do Painel Admin</span>
+        </button>
+      </div>
+
+      <div class="org-grid">
+        <!-- Configurações Gerais do Evento -->
+        <div class="card card-accent-teal">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">
+                <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>Configurações e Arte do Evento Ativo</span>
+              </h3>
+              <p class="card-subtitle">Personalize o título, local, arte oficial de divulgação e abertura de inscrições.</p>
+            </div>
+          </div>
+
+          <form id="form-org-evento" novalidate>
+            <div class="form-group">
+              <label class="form-label" for="org-evento-nome">
+                Nome do Evento <span class="required">*</span>
+              </label>
+              <input
+                type="text"
+                id="org-evento-nome"
+                class="form-control"
+                placeholder="Ex.: I Seminário de Hospitalidade e Lazer do HOLOC"
+                required
+              >
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-evento-descricao">
+                Descrição / Subtítulo Público
+              </label>
+              <textarea
+                id="org-evento-descricao"
+                class="form-control"
+                rows="3"
+                placeholder="Breve orientação exibida na página inicial de inscrição..."
+              ></textarea>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label" for="org-evento-data">Data do Evento</label>
+                <input type="date" id="org-evento-data" class="form-control">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="org-evento-local">Local</label>
+                <input
+                  type="text"
+                  id="org-evento-local"
+                  class="form-control"
+                  placeholder="Ex.: Auditório Fábrica Santa Amélia — UFMA"
+                >
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-evento-banner-file">
+                Enviar Arte / Banner do Evento (Cloudinary)
+              </label>
+              <input
+                type="file"
+                id="org-evento-banner-file"
+                class="form-control"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+              >
+              <span id="org-upload-status" class="form-help">
+                Formatos aceitos: JPG, PNG, WEBP ou GIF (máx. 5 MB).
+              </span>
+
+              <div class="specs-box">
+                <div class="specs-box-title">
+                  <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                  </svg>
+                  <span>Especificações Recomendadas para Criação da Arte</span>
+                </div>
+                <ul class="specs-list">
+                  <li><strong>Banner Horizontal / Telão (Ideal):</strong> <code>1920 × 1080 px</code> ou <code>1280 × 720 px</code> (proporção <strong>16:9</strong>)</li>
+                  <li><strong>Card Quadrado ou Retrato (Instagram):</strong> <code>1080 × 1080 px</code> (<strong>1:1</strong>) ou <code>1080 × 1350 px</code> (<strong>4:5</strong>) — exibido por inteiro sem cortes</li>
+                  <li><strong>Arquivo e Peso:</strong> PNG (melhor nitidez para textos), JPG ou WEBP até <strong>5 MB</strong></li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-evento-banner-url">
+                Ou URL Direta da Imagem
+              </label>
+              <div style="display:flex;gap:0.5rem;">
+                <input
+                  type="url"
+                  id="org-evento-banner-url"
+                  class="form-control"
+                  placeholder="https://res.cloudinary.com/..."
+                >
+                <button type="button" id="btn-reset-banner" class="btn btn-secondary btn-sm">
+                  Logo Padrão
+                </button>
+              </div>
+              <div class="image-preview-box">
+                <img
+                  id="org-banner-preview"
+                  src="assets/img/Logo Holoc novo branco.svg"
+                  alt="Prévia da arte do evento"
+                >
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="checkbox-label">
+                <input type="checkbox" id="org-evento-abertas" checked>
+                <span>Inscrições públicas abertas na aba "Inscrição"</span>
+              </label>
+            </div>
+
+            <button type="submit" id="btn-salvar-evento" class="btn btn-primary">
+              <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                <polyline points="7 3 7 8 15 8"></polyline>
+              </svg>
+              <span>Salvar Configurações do Evento</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Coluna Direita: Importação Google Forms, Backup e Encerramento -->
+        <div>
+          <!-- Importar Google Forms -->
+          <div class="card card-accent-amber">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">
+                  <svg class="icon-svg" style="color:var(--accent);" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                  <span>Importar Inscritos do Google Forms</span>
+                </h3>
+                <p class="card-subtitle">
+                  No Google Forms, acesse <strong>Respostas → Fazer download das respostas (.csv)</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-forms-file">
+                Arquivo CSV Exportado do Google Forms
+              </label>
+              <input
+                type="file"
+                id="org-forms-file"
+                class="form-control"
+                accept=".csv,text/csv"
+              >
+              <span class="form-help">
+                O sistema identifica automaticamente as colunas de Nome, E-mail e CPF/Matrícula em qualquer ordem e ignora duplicados.
+              </span>
+            </div>
+
+            <div id="org-import-preview" class="consulta-result hidden"></div>
+          </div>
+
+          <!-- Backup e Exportação -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">
+                  <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                  </svg>
+                  <span>Backup e Exportação de Dados</span>
+                </h3>
+                <p class="card-subtitle">Salve uma cópia local antes de encerrar o evento.</p>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:0.75rem;margin-bottom:1rem;flex-wrap:wrap;">
+              <span class="badge badge-primary">
+                Inscritos: <strong id="org-resumo-participantes" style="margin-left:4px;">0</strong>
+              </span>
+              <span class="badge badge-warning">
+                Sorteios: <strong id="org-resumo-sorteios" style="margin-left:4px;">0</strong>
+              </span>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:0.65rem;">
+              <button type="button" id="btn-org-exportar-csv" class="btn btn-outline">
+                <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span>Baixar Planilha de Inscritos e Presenças (.CSV)</span>
+              </button>
+              <button type="button" id="btn-org-exportar-json" class="btn btn-secondary">
+                <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Baixar Backup Completo + Auditoria SHA-256 (.JSON)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Zona de Encerramento -->
+          <div class="danger-zone">
+            <h3>
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+              </svg>
+              <span>Encerrar Evento Atual</span>
+            </h3>
+            <p>
+              Remove apenas os dados deste evento (<code>holoc_credenciamento/evento_ativo</code>) para preparar o sistema para o próximo evento. Os demais sistemas do HOLOC (ponto, membros e IA) não são afetados.
+            </p>
+            <button type="button" id="btn-encerrar-evento" class="btn btn-danger">
+              Encerrar Evento e Limpar Dados
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =====================================================================
+       Modal 1: Autenticação Nível 1 (Senha) e Nível 2 (Acesso Administrativo)
+       ===================================================================== -->
+  <div id="modal-auth" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-auth-title">Acesso Administrativo</h3>
+        <button type="button" id="btn-auth-close" class="btn btn-secondary btn-sm" aria-label="Fechar">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-auth">
+        <div class="modal-body">
+          <p id="modal-auth-desc" style="margin-bottom:1.1rem;">
+            Entre com as credenciais autorizadas do HOLOC.
+          </p>
+
+          <div id="auth-email-group" class="form-group">
+            <label class="form-label" for="auth-email-input">E-mail</label>
+            <input
+              type="email"
+              id="auth-email-input"
+              class="form-control"
+              placeholder="admin@holoc.ufma.br"
+              autocomplete="email"
+            >
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="auth-password-input">Senha</label>
+            <input
+              type="password"
+              id="auth-password-input"
+              class="form-control"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            >
+          </div>
+
+          <p
+            id="auth-error-msg"
+            class="hidden"
+            style="color:var(--danger);font-size:0.85rem;font-weight:600;margin-top:0.65rem;"
+          ></p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-auth-cancel" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-auth-submit" class="btn btn-primary">Entrar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       Modal 2: Confirmação de Ações Críticas
+       ===================================================================== -->
+  <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-confirm-title">Confirmar Ação</h3>
+        <button type="button" id="btn-confirm-close" class="btn btn-secondary btn-sm" aria-label="Fechar">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p id="modal-confirm-message">Deseja realmente executar esta ação?</p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-secondary">Cancelar</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-primary">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       Modal 3: Cadastro Rápido pela Equipe de Credenciamento
+       ===================================================================== -->
+  <div id="modal-cadastro-rapido" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rapido-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-rapido-title">Novo Cadastro na Mesa</h3>
+        <button type="button" id="btn-fechar-cadastro-rapido" class="btn btn-secondary btn-sm" aria-label="Fechar">
+          <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-cadastro-rapido" novalidate>
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="rapido-nome">Nome Completo <span class="required">*</span></label>
+            <input
+              type="text"
+              id="rapido-nome"
+              class="form-control"
+              placeholder="Nome e sobrenome"
+              required
+            >
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="rapido-email">E-mail <span class="required">*</span></label>
+            <input
+              type="email"
+              id="rapido-email"
+              class="form-control"
+              placeholder="participante@exemplo.com"
+              required
+            >
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="rapido-documento">CPF ou Matrícula <span class="required">*</span></label>
+            <input
+              type="text"
+              id="rapido-documento"
+              class="form-control"
+              placeholder="CPF ou matrícula"
+              required
+            >
+          </div>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="rapido-presente" checked>
+            <span>Já confirmar presença (check-in imediato)</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-cancelar-cadastro-rapido" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" id="btn-salvar-cadastro-rapido" class="btn btn-primary">Cadastrar Participante</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Notificações Flutuantes (Toasts) -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Rodapé -->
+  <footer class="app-footer">
+    HOLOC — Laboratório de Hospitalidade e Lazer • Universidade Federal do Maranhão (UFMA)
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
