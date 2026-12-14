@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Serviço de Persistência, Autenticação e Tempo Real (Firebase)
- * Arquivo: js/services/firebase-service.js (9 de 11)
+ * Arquivo: js/services/firebase-service.js
  * ==========================================================================
  */
 
@@ -21,13 +21,22 @@ import {
 import {
   db,
   auth,
-  FIREBASE_PATHS,
-  DEFAULT_SENHA_NIVEL_1
+  FIREBASE_PATHS
 } from '../config/firebase-config.js';
 import { CLOUDINARY_CONFIG } from '../config/cloudinary-config.js';
 
 function normalizarEmailChave(email) {
   return String(email ?? '').trim().toLowerCase();
+}
+
+/**
+ * Codifica o e-mail para uso seguro como chave no Firebase Realtime Database
+ * (substitui '.' por ',' e caracteres proibidos por '_').
+ */
+function codificarChaveEmail(email) {
+  return normalizarEmailChave(email)
+    .replace(/\./g, ',')
+    .replace(/[$#[\]/]/g, '_');
 }
 
 function normalizarDocumentoChave(doc) {
@@ -47,34 +56,14 @@ function snapshotParaLista(snapshot) {
 }
 
 /**
- * Valida a senha Nível 1 (Equipe de Credenciamento / Sorteio)
- * Consulta `configuracoes/senhaPonto` com fallback para `holocufma`.
- */
-export async function validarSenhaNivel1(senhaDigitada) {
-  const tentativa = String(senhaDigitada ?? '').trim();
-  if (!tentativa) return false;
-
-  try {
-    const snap = await get(ref(db, FIREBASE_PATHS.senhaNivel1));
-    const senhaBanco = snap.exists() ? String(snap.val() ?? '').trim() : '';
-    const senhaValida = senhaBanco || DEFAULT_SENHA_NIVEL_1;
-    return tentativa === senhaValida;
-  } catch (error) {
-    console.warn('[Firebase] Fallback na verificação de senha Nível 1:', error);
-    return tentativa === DEFAULT_SENHA_NIVEL_1;
-  }
-}
-
-/**
- * Autentica o administrador (Nível 2) via Firebase Authentication (E-mail e Senha),
- * seguindo o mesmo padrão de acesso administrativo do Sistema de Chamada e Ponto.
+ * Autentica a equipe / administração via Firebase Authentication (E-mail e Senha)
  */
 export async function autenticarAdminEmailSenha(email, senha) {
   const emailLimpo = String(email ?? '').trim();
   const senhaLimpa = String(senha ?? '');
 
   if (!emailLimpo || !senhaLimpa) {
-    throw new Error('Informe o e-mail e a senha administrativa.');
+    throw new Error('Informe o e-mail e a senha de acesso.');
   }
 
   try {
@@ -87,7 +76,7 @@ export async function autenticarAdminEmailSenha(email, senha) {
       code === 'auth/wrong-password' ||
       code === 'auth/user-not-found'
     ) {
-      throw new Error('E-mail ou senha administrativa incorretos.');
+      throw new Error('E-mail ou senha incorretos.');
     }
     if (code === 'auth/invalid-email') {
       throw new Error('O formato do e-mail informado é inválido.');
@@ -98,12 +87,12 @@ export async function autenticarAdminEmailSenha(email, senha) {
     if (code === 'auth/network-request-failed') {
       throw new Error('Falha de conexão ao autenticar. Verifique sua internet.');
     }
-    throw new Error('Não foi possível validar as credenciais administrativas.');
+    throw new Error('Não foi possível validar as credenciais de acesso.');
   }
 }
 
 /**
- * Observa o estado da sessão administrativa no Firebase Authentication
+ * Observa o estado da sessão autenticada no Firebase Authentication
  */
 export function observarAuthAdmin(callback) {
   return onAuthStateChanged(auth, (user) => {
@@ -114,25 +103,18 @@ export function observarAuthAdmin(callback) {
 }
 
 /**
- * Encerra a sessão administrativa no Firebase Authentication
+ * Encerra a sessão autenticada no Firebase Authentication
  */
 export async function logoutAdmin() {
   await signOut(auth);
 }
 
 /**
- * Escuta em tempo real as informações do evento, participantes e sorteios
- * dentro do nó isolado `holoc_credenciamento/evento_ativo`.
+ * Escuta apenas as informações públicas do evento ativo (`evento_ativo/info`),
+ * sem expor a lista de participantes para visitantes não autenticados.
  */
-export function observarEventoAtivo({
-  onInfoChange,
-  onParticipantesChange,
-  onSorteiosChange,
-  onError
-} = {}) {
+export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
   const infoRef = ref(db, FIREBASE_PATHS.eventoInfo);
-  const participantesRef = ref(db, FIREBASE_PATHS.participantes);
-  const sorteiosRef = ref(db, FIREBASE_PATHS.sorteios);
 
   const infoPadrao = {
     nome: 'Evento HOLOC / UFMA',
@@ -159,6 +141,23 @@ export function observarEventoAtivo({
       if (typeof onError === 'function') onError(error);
     }
   );
+
+  return () => {
+    unsubInfo();
+  };
+}
+
+/**
+ * Escuta em tempo real os dados restritos (lista completa de participantes e sorteios).
+ * Deve ser chamado apenas após login confirmado no Firebase Authentication.
+ */
+export function observarDadosRestritos({
+  onParticipantesChange,
+  onSorteiosChange,
+  onError
+} = {}) {
+  const participantesRef = ref(db, FIREBASE_PATHS.participantes);
+  const sorteiosRef = ref(db, FIREBASE_PATHS.sorteios);
 
   const unsubParticipantes = onValue(
     participantesRef,
@@ -187,14 +186,52 @@ export function observarEventoAtivo({
   );
 
   return () => {
-    unsubInfo();
     unsubParticipantes();
     unsubSorteios();
   };
 }
 
 /**
- * Cadastra um participante verificando duplicidade por e-mail ou documento
+ * Consulta pública individual por E-mail, CPF ou Matrícula usando índices,
+ * retornando apenas o status público (nome, presença e sorteio), sem expor CPF/e-mail.
+ */
+export async function consultarInscricaoPublica(termo) {
+  const raw = String(termo ?? '').trim();
+  if (!raw) return null;
+
+  const emailIdxKey = codificarChaveEmail(raw);
+  const docIdxKey = normalizarDocumentoChave(raw);
+
+  let participanteId = null;
+
+  if (emailIdxKey && raw.includes('@')) {
+    const snapEmail = await get(ref(db, `${FIREBASE_PATHS.participantesIdxEmail}/${emailIdxKey}`));
+    if (snapEmail.exists()) {
+      participanteId = snapEmail.val();
+    }
+  }
+
+  if (!participanteId && docIdxKey.length >= 5) {
+    const snapDoc = await get(ref(db, `${FIREBASE_PATHS.participantesIdxDocumento}/${docIdxKey}`));
+    if (snapDoc.exists()) {
+      participanteId = snapDoc.val();
+    }
+  }
+
+  if (!participanteId) return null;
+
+  const snapStatus = await get(ref(db, `${FIREBASE_PATHS.participantesStatus}/${participanteId}`));
+  if (!snapStatus.exists()) return null;
+
+  return {
+    id: participanteId,
+    ...(snapStatus.val() || {})
+  };
+}
+
+/**
+ * Cadastra um participante verificando duplicidade pelos índices públicos
+ * e gravando atomicamente o registro completo, os índices e o status público.
  */
 export async function cadastrarParticipante({
   nome,
@@ -203,27 +240,43 @@ export async function cadastrarParticipante({
   origem = 'site',
   presente = false
 }) {
-  const participantesRef = ref(db, FIREBASE_PATHS.participantes);
-  const snap = await get(participantesRef);
-  const existentes = snapshotParaLista(snap);
-
   const emailChave = normalizarEmailChave(email);
+  const emailIdxKey = codificarChaveEmail(emailChave);
   const docChave = normalizarDocumentoChave(documento);
 
-  const duplicado = existentes.find((p) => {
-    const emailMatch = emailChave && normalizarEmailChave(p.email) === emailChave;
-    const docMatch = docChave.length >= 5 && normalizarDocumentoChave(p.documento) === docChave;
-    return emailMatch || docMatch;
-  });
+  // Verifica duplicidade via índices sem baixar a lista completa
+  let idExistente = null;
 
-  if (duplicado) {
+  if (emailIdxKey) {
+    const snapEmail = await get(ref(db, `${FIREBASE_PATHS.participantesIdxEmail}/${emailIdxKey}`));
+    if (snapEmail.exists()) {
+      idExistente = snapEmail.val();
+    }
+  }
+
+  if (!idExistente && docChave.length >= 5) {
+    const snapDoc = await get(ref(db, `${FIREBASE_PATHS.participantesIdxDocumento}/${docChave}`));
+    if (snapDoc.exists()) {
+      idExistente = snapDoc.val();
+    }
+  }
+
+  if (idExistente) {
+    const snapStatus = await get(ref(db, `${FIREBASE_PATHS.participantesStatus}/${idExistente}`));
+    const statusData = snapStatus.exists() ? snapStatus.val() : {};
     return {
       status: 'duplicate',
-      participante: duplicado
+      participante: {
+        id: idExistente,
+        nome: statusData.nome || String(nome ?? '').trim(),
+        documento: docChave,
+        presente: Boolean(statusData.presente),
+        sorteado: Boolean(statusData.sorteado)
+      }
     };
   }
 
-  const novoRef = push(participantesRef);
+  const novoRef = push(ref(db, FIREBASE_PATHS.participantes));
   const agoraIso = new Date().toISOString();
 
   const novoParticipante = {
@@ -239,7 +292,42 @@ export async function cadastrarParticipante({
     criadoEm: agoraIso
   };
 
-  await update(ref(db, `${FIREBASE_PATHS.participantes}/${novoRef.key}`), novoParticipante);
+  const updates = {};
+  updates[`${FIREBASE_PATHS.participantes}/${novoRef.key}`] = novoParticipante;
+
+  if (emailIdxKey) {
+    updates[`${FIREBASE_PATHS.participantesIdxEmail}/${emailIdxKey}`] = novoRef.key;
+  }
+  if (docChave.length >= 5) {
+    updates[`${FIREBASE_PATHS.participantesIdxDocumento}/${docChave}`] = novoRef.key;
+  }
+
+  updates[`${FIREBASE_PATHS.participantesStatus}/${novoRef.key}`] = {
+    nome: novoParticipante.nome,
+    presente: novoParticipante.presente,
+    checkinEm: novoParticipante.checkinEm,
+    sorteado: false,
+    sorteadoEm: null
+  };
+
+  try {
+    await update(ref(db), updates);
+  } catch (error) {
+    // Caso dois cadastros simultâneos colidam na regra !data.exists(), trata como duplicado
+    const code = error?.code || '';
+    if (code === 'PERMISSION_DENIED' || String(error?.message || '').includes('PERMISSION_DENIED')) {
+      return {
+        status: 'duplicate',
+        participante: {
+          nome: novoParticipante.nome,
+          documento: docChave,
+          presente: false,
+          sorteado: false
+        }
+      };
+    }
+    throw error;
+  }
 
   return {
     status: 'created',
@@ -248,7 +336,8 @@ export async function cadastrarParticipante({
 }
 
 /**
- * Importa múltiplos participantes validados do Google Forms em uma única operação atômica
+ * Importa múltiplos participantes validados do Google Forms em uma única operação atômica,
+ * atualizando também os índices de busca e o nó de status público.
  */
 export async function importarParticipantesEmLote(listaParticipantes) {
   if (!Array.isArray(listaParticipantes) || listaParticipantes.length === 0) {
@@ -272,6 +361,7 @@ export async function importarParticipantesEmLote(listaParticipantes) {
 
   for (const item of listaParticipantes) {
     const emailChave = normalizarEmailChave(item.email);
+    const emailIdxKey = codificarChaveEmail(emailChave);
     const docChave = normalizarDocumentoChave(item.documento);
 
     if ((emailChave && emailsExistentes.has(emailChave)) || (docChave && docsExistentes.has(docChave))) {
@@ -280,10 +370,11 @@ export async function importarParticipantesEmLote(listaParticipantes) {
 
     const novoRef = push(participantesRef);
     const key = novoRef.key;
+    const nomeLimpo = String(item.nome ?? '').trim();
 
-    updates[key] = {
+    updates[`${FIREBASE_PATHS.participantes}/${key}`] = {
       id: key,
-      nome: String(item.nome ?? '').trim(),
+      nome: nomeLimpo,
       email: emailChave,
       documento: docChave,
       origem: 'forms',
@@ -294,37 +385,79 @@ export async function importarParticipantesEmLote(listaParticipantes) {
       criadoEm: agoraIso
     };
 
+    if (emailIdxKey) {
+      updates[`${FIREBASE_PATHS.participantesIdxEmail}/${emailIdxKey}`] = key;
+    }
+    if (docChave.length >= 5) {
+      updates[`${FIREBASE_PATHS.participantesIdxDocumento}/${docChave}`] = key;
+    }
+
+    updates[`${FIREBASE_PATHS.participantesStatus}/${key}`] = {
+      nome: nomeLimpo,
+      presente: false,
+      checkinEm: null,
+      sorteado: false,
+      sorteadoEm: null
+    };
+
     if (emailChave) emailsExistentes.add(emailChave);
     if (docChave) docsExistentes.add(docChave);
     inseridos += 1;
   }
 
   if (inseridos > 0) {
-    await update(participantesRef, updates);
+    await update(ref(db), updates);
   }
 
   return { inseridos };
 }
 
 /**
- * Confirma ou desfaz o check-in (presença) de um participante
+ * Confirma ou desfaz o check-in (presença) no registro completo e no status público
  */
 export async function alternarPresencaParticipante(id, presente) {
   if (!id) throw new Error('ID do participante inválido.');
 
   const statusPresente = Boolean(presente);
-  await update(ref(db, `${FIREBASE_PATHS.participantes}/${id}`), {
-    presente: statusPresente,
-    checkinEm: statusPresente ? new Date().toISOString() : null
-  });
+  const checkinEm = statusPresente ? new Date().toISOString() : null;
+
+  const updates = {};
+  updates[`${FIREBASE_PATHS.participantes}/${id}/presente`] = statusPresente;
+  updates[`${FIREBASE_PATHS.participantes}/${id}/checkinEm`] = checkinEm;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/presente`] = statusPresente;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/checkinEm`] = checkinEm;
+
+  await update(ref(db), updates);
 }
 
 /**
- * Remove um participante específico do evento ativo
+ * Remove um participante específico e limpa suas entradas nos índices e status público
  */
 export async function removerParticipante(id) {
   if (!id) throw new Error('ID do participante inválido.');
-  await remove(ref(db, `${FIREBASE_PATHS.participantes}/${id}`));
+
+  const snap = await get(ref(db, `${FIREBASE_PATHS.participantes}/${id}`));
+  const dados = snap.exists() ? snap.val() : null;
+
+  const updates = {};
+  updates[`${FIREBASE_PATHS.participantes}/${id}`] = null;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}`] = null;
+
+  if (dados?.email) {
+    const emailIdxKey = codificarChaveEmail(dados.email);
+    if (emailIdxKey) {
+      updates[`${FIREBASE_PATHS.participantesIdxEmail}/${emailIdxKey}`] = null;
+    }
+  }
+
+  if (dados?.documento) {
+    const docIdxKey = normalizarDocumentoChave(dados.documento);
+    if (docIdxKey.length >= 5) {
+      updates[`${FIREBASE_PATHS.participantesIdxDocumento}/${docIdxKey}`] = null;
+    }
+  }
+
+  await update(ref(db), updates);
 }
 
 /**
@@ -359,16 +492,21 @@ export async function registrarSorteio(registroAuditoria) {
 }
 
 /**
- * Marca ou desmarca um participante como já contemplado em sorteio
+ * Marca ou desmarca um participante como já contemplado em sorteio (completo + público)
  */
 export async function marcarParticipanteSorteado(id, sorteado = true) {
   if (!id) throw new Error('ID do participante inválido.');
 
   const status = Boolean(sorteado);
-  await update(ref(db, `${FIREBASE_PATHS.participantes}/${id}`), {
-    sorteado: status,
-    sorteadoEm: status ? new Date().toISOString() : null
-  });
+  const sorteadoEm = status ? new Date().toISOString() : null;
+
+  const updates = {};
+  updates[`${FIREBASE_PATHS.participantes}/${id}/sorteado`] = status;
+  updates[`${FIREBASE_PATHS.participantes}/${id}/sorteadoEm`] = sorteadoEm;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/sorteado`] = status;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/sorteadoEm`] = sorteadoEm;
+
+  await update(ref(db), updates);
 }
 
 /**
@@ -380,19 +518,21 @@ export async function resetarStatusSorteados(participantes) {
   const updates = {};
   for (const p of participantes) {
     if (p && p.id && p.sorteado) {
-      updates[`${p.id}/sorteado`] = false;
-      updates[`${p.id}/sorteadoEm`] = null;
+      updates[`${FIREBASE_PATHS.participantes}/${p.id}/sorteado`] = false;
+      updates[`${FIREBASE_PATHS.participantes}/${p.id}/sorteadoEm`] = null;
+      updates[`${FIREBASE_PATHS.participantesStatus}/${p.id}/sorteado`] = false;
+      updates[`${FIREBASE_PATHS.participantesStatus}/${p.id}/sorteadoEm`] = null;
     }
   }
 
   if (Object.keys(updates).length > 0) {
-    await update(ref(db, FIREBASE_PATHS.participantes), updates);
+    await update(ref(db), updates);
   }
 }
 
 /**
- * Encerra o evento atual apagando SOMENTE o nó `holoc_credenciamento/evento_ativo`.
- * Os demais nós do Firebase (ponto, membros, IA, configurações) permanecem intactos.
+ * Encerra o evento atual apagando SOMENTE o nó `holoc_credenciamento/evento_ativo`
+ * (incluindo participantes, índices, status público, sorteios e info).
  */
 export async function encerrarELimparEvento() {
   await remove(ref(db, FIREBASE_PATHS.eventoAtivo));

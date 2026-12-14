@@ -1,12 +1,15 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Módulo Público de Inscrição e Consulta de Participantes
- * Arquivo: js/modules/inscricao.js (5 de 11)
+ * Arquivo: js/modules/inscricao.js
  * ==========================================================================
  */
 
 import { CLOUDINARY_CONFIG } from '../config/cloudinary-config.js';
-import { cadastrarParticipante } from '../services/firebase-service.js';
+import {
+  cadastrarParticipante,
+  consultarInscricaoPublica
+} from '../services/firebase-service.js';
 import {
   formatarNomeProprio,
   normalizarEmail,
@@ -39,7 +42,6 @@ let state = {
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: true
   },
-  participantes: [],
   showToast: null
 };
 
@@ -126,6 +128,7 @@ export function updateInscricaoEventoInfo(info) {
   if (formEl) {
     const controls = formEl.querySelectorAll('input, button');
     controls.forEach((ctrl) => {
+      if (ctrl.dataset.allowClosed === 'true') return;
       ctrl.disabled = !abertas;
     });
   }
@@ -133,13 +136,6 @@ export function updateInscricaoEventoInfo(info) {
   if (closedAlertEl) {
     closedAlertEl.classList.toggle('hidden', abertas);
   }
-}
-
-/**
- * Sincroniza a lista de participantes em memória para consulta rápida
- */
-export function updateInscricaoParticipantes(participantes) {
-  state.participantes = Array.isArray(participantes) ? participantes : [];
 }
 
 /**
@@ -187,6 +183,7 @@ async function handleCadastroSubmit(event) {
   const nomeInput = document.getElementById('inscricao-nome');
   const emailInput = document.getElementById('inscricao-email');
   const docInput = document.getElementById('inscricao-documento');
+  const lgpdCheck = document.getElementById('inscricao-lgpd');
   const submitBtn = document.getElementById('btn-submit-inscricao');
 
   const nomeFormatado = formatarNomeProprio(nomeInput?.value || '');
@@ -212,6 +209,12 @@ async function handleCadastroSubmit(event) {
     return;
   }
 
+  if (lgpdCheck && !lgpdCheck.checked) {
+    notify('Marque a caixa de concordância com a Política de Privacidade (LGPD).', 'warning');
+    lgpdCheck.focus();
+    return;
+  }
+
   const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
   if (submitBtn) {
     submitBtn.disabled = true;
@@ -227,7 +230,7 @@ async function handleCadastroSubmit(event) {
     });
 
     if (resultado.status === 'duplicate') {
-      const p = resultado.participante;
+      const p = resultado.participante || {};
       const statusPresenca = p.presente
         ? `<span class="status-pill status-presente">${SVG_ICONS.checkCircle}<span>Presença Confirmada</span></span>`
         : `<span class="status-pill status-ausente">${SVG_ICONS.clock}<span>Aguardando Check-in</span></span>`;
@@ -237,8 +240,8 @@ async function handleCadastroSubmit(event) {
         'Você já possui inscrição neste evento',
         `
           <p style="margin-bottom:0.5rem;">
-            <strong>Participante:</strong> ${escapeHtml(p.nome)}<br>
-            <strong>Documento:</strong> ${escapeHtml(formatarDocumentoExibicao(p.documento, true))}
+            <strong>Participante:</strong> ${escapeHtml(p.nome || nomeFormatado)}<br>
+            <strong>Documento:</strong> ${escapeHtml(formatarDocumentoExibicao(p.documento || docNorm, true))}
           </p>
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <strong>Situação atual:</strong> ${statusPresenca}
@@ -268,6 +271,7 @@ async function handleCadastroSubmit(event) {
     if (nomeInput) nomeInput.value = '';
     if (emailInput) emailInput.value = '';
     if (docInput) docInput.value = '';
+    if (lgpdCheck) lgpdCheck.checked = false;
 
     notify('Inscrição registrada com sucesso!', 'success');
   } catch (error) {
@@ -282,13 +286,14 @@ async function handleCadastroSubmit(event) {
 }
 
 /**
- * Consulta rápida de inscrição por E-mail, CPF ou Matrícula
+ * Consulta rápida de inscrição por E-mail, CPF ou Matrícula diretamente via índice público
  */
-function handleConsultaSubmit(event) {
+async function handleConsultaSubmit(event) {
   event.preventDefault();
 
   const termoInput = document.getElementById('consulta-termo');
   const resultEl = document.getElementById('consulta-resultado');
+  const submitBtn = event.target?.querySelector('button[type="submit"]');
   if (!termoInput || !resultEl) return;
 
   const rawTermo = termoInput.value.trim();
@@ -298,52 +303,57 @@ function handleConsultaSubmit(event) {
     return;
   }
 
-  const termoEmail = normalizarEmail(rawTermo);
-  const termoDoc = normalizarDocumento(rawTermo);
-
-  const encontrado = state.participantes.find((p) => {
-    const emailMatch = p.email && normalizarEmail(p.email) === termoEmail;
-    const docMatch = termoDoc.length >= 5 && p.documento && normalizarDocumento(p.documento) === termoDoc;
-    return emailMatch || docMatch;
-  });
-
-  resultEl.classList.remove('hidden');
-
-  if (!encontrado) {
-    resultEl.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;flex-wrap:wrap;">
-        <strong style="color:var(--text-main);">Inscrição não encontrada</strong>
-        <span class="badge badge-danger">${SVG_ICONS.xCircle}<span>Não localizado</span></span>
-      </div>
-      <p style="color:var(--text-secondary);">
-        Nenhum cadastro foi encontrado com <strong>${escapeHtml(rawTermo)}</strong>.
-        Confira se digitou corretamente ou realize sua inscrição no formulário acima.
-      </p>
-    `;
-    return;
+  const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Buscando...';
   }
 
-  const statusPresenca = encontrado.presente
-    ? `<span class="status-pill status-presente">${SVG_ICONS.checkCircle}<span>Presença Confirmada</span></span>`
-    : `<span class="status-pill status-ausente">${SVG_ICONS.clock}<span>Aguardando Check-in</span></span>`;
+  try {
+    const encontrado = await consultarInscricaoPublica(rawTermo);
+    resultEl.classList.remove('hidden');
 
-  const statusSorteio = encontrado.sorteado
-    ? `<span class="status-pill status-sorteado">${SVG_ICONS.award}<span>Contemplado no Sorteio</span></span>`
-    : '';
+    if (!encontrado) {
+      resultEl.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.4rem;flex-wrap:wrap;">
+          <strong style="color:var(--text-main);">Inscrição não encontrada</strong>
+          <span class="badge badge-danger">${SVG_ICONS.xCircle}<span>Não localizado</span></span>
+        </div>
+        <p style="color:var(--text-secondary);">
+          Nenhum cadastro foi encontrado com <strong>${escapeHtml(rawTermo)}</strong>.
+          Confira se digitou corretamente ou realize sua inscrição no formulário acima.
+        </p>
+      `;
+      return;
+    }
 
-  resultEl.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;flex-wrap:wrap;">
-      <strong style="font-size:1.02rem;color:var(--primary);">${escapeHtml(encontrado.nome)}</strong>
-      <span class="badge badge-primary">Inscrito (${encontrado.origem === 'forms' ? 'Google Forms' : 'Credenciamento'})</span>
-    </div>
-    <p style="margin-bottom:0.6rem;color:var(--text-secondary);">
-      <strong>Documento:</strong> ${escapeHtml(formatarDocumentoExibicao(encontrado.documento, true))}
-    </p>
-    <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-      ${statusPresenca}
-      ${statusSorteio}
-    </div>
-  `;
+    const statusPresenca = encontrado.presente
+      ? `<span class="status-pill status-presente">${SVG_ICONS.checkCircle}<span>Presença Confirmada</span></span>`
+      : `<span class="status-pill status-ausente">${SVG_ICONS.clock}<span>Aguardando Check-in</span></span>`;
+
+    const statusSorteio = encontrado.sorteado
+      ? `<span class="status-pill status-sorteado">${SVG_ICONS.award}<span>Contemplado no Sorteio</span></span>`
+      : '';
+
+    resultEl.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;flex-wrap:wrap;">
+        <strong style="font-size:1.02rem;color:var(--primary);">${escapeHtml(encontrado.nome)}</strong>
+        <span class="badge badge-primary">Inscrição Confirmada</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        ${statusPresenca}
+        ${statusSorteio}
+      </div>
+    `;
+  } catch (error) {
+    console.error('[HOLOC Eventos] Erro ao consultar inscrição:', error);
+    notify('Não foi possível consultar sua inscrição agora. Tente novamente.', 'error');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnHtml;
+    }
+  }
 }
 
 /**

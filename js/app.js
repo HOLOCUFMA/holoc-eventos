@@ -1,21 +1,20 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Controlador Principal, Navegação, Modais e Autenticação
- * Arquivo: js/app.js (10 de 11)
+ * Arquivo: js/app.js
  * ==========================================================================
  */
 
 import {
-  validarSenhaNivel1,
   autenticarAdminEmailSenha,
   observarAuthAdmin,
   logoutAdmin,
-  observarEventoAtivo
+  observarEventoInfoPublico,
+  observarDadosRestritos
 } from './services/firebase-service.js';
 import {
   initInscricaoModule,
-  updateInscricaoEventoInfo,
-  updateInscricaoParticipantes
+  updateInscricaoEventoInfo
 } from './modules/inscricao.js';
 import {
   initInscritosModule,
@@ -40,72 +39,45 @@ const SVG_LOCKS = Object.freeze({
     '<svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>'
 });
 
-const SESSION_KEY_LEVEL_1 = 'holoc_eventos_auth_l1';
+// Opcional: caso queira restringir a e-mails específicos, liste-os em minúsculo abaixo.
+// Deixando vazio ([]), qualquer conta cadastrada por você no Firebase Authentication terá acesso.
+const EMAILS_AUTORIZADOS = [];
 
-const TAB_ACCESS_LEVEL = Object.freeze({
-  inscricao: 0,
-  inscritos: 1,
-  sorteio: 1,
-  organizacao: 2
-});
+const PROTECTED_TABS = new Set(['inscritos', 'sorteio', 'organizacao']);
 
 const appState = {
   activeTab: 'inscricao',
   auth: {
-    level1: false,
-    level2: false,
-    adminUser: null
+    authenticated: false,
+    user: null
   },
   eventoInfo: null,
   participantes: [],
   sorteios: [],
-  pendingAuth: null,
+  unsubscribeRestritos: null,
+  pendingAuthCallback: null,
   pendingConfirm: null
 };
 
-/**
- * Carrega a permissão de Nível 1 (Equipe) da sessão atual do navegador
- */
-function carregarSessaoNivel1() {
-  try {
-    appState.auth.level1 = sessionStorage.getItem(SESSION_KEY_LEVEL_1) === 'true';
-  } catch {
-    // Ignora restrições de storage em navegação privada estrita
-  }
-}
-
-function salvarSessaoNivel1() {
-  try {
-    sessionStorage.setItem(SESSION_KEY_LEVEL_1, 'true');
-  } catch {
-    // Ignora restrições de storage
-  }
+function usuarioAutorizado(user) {
+  if (!user || !user.email) return false;
+  if (EMAILS_AUTORIZADOS.length === 0) return true;
+  return EMAILS_AUTORIZADOS.includes(user.email.toLowerCase());
 }
 
 /**
- * Verifica se o usuário possui permissão para o nível solicitado
- * (Administrador autenticado no Nível 2 também possui acesso automático ao Nível 1)
- */
-function possuiPermissaoNivel(nivel) {
-  if (nivel <= 0) return true;
-  if (nivel === 1) return Boolean(appState.auth.level1 || appState.auth.level2);
-  if (nivel === 2) return Boolean(appState.auth.level2);
-  return false;
-}
-
-/**
- * Atualiza os ícones vetoriais de cadeado nas abas protegidas
+ * Atualiza os ícones de cadeado nas abas protegidas e a barra de sessão ativa
  */
 function atualizarIconesCadeado() {
   const tabs = document.querySelectorAll('.nav-tab[data-tab]');
   tabs.forEach((tabBtn) => {
     const tabName = tabBtn.dataset.tab;
-    const nivelNecessario = TAB_ACCESS_LEVEL[tabName] ?? 0;
+    if (!PROTECTED_TABS.has(tabName)) return;
+
     const lockIcon = tabBtn.querySelector('.tab-lock-icon');
+    if (!lockIcon) return;
 
-    if (!lockIcon || nivelNecessario === 0) return;
-
-    const desbloqueado = possuiPermissaoNivel(nivelNecessario);
+    const desbloqueado = Boolean(appState.auth.authenticated);
     lockIcon.innerHTML = desbloqueado ? SVG_LOCKS.unlocked : SVG_LOCKS.locked;
     lockIcon.title = desbloqueado ? 'Acesso liberado' : 'Acesso restrito';
   });
@@ -113,10 +85,10 @@ function atualizarIconesCadeado() {
   const adminBar = document.getElementById('org-admin-session-bar');
   const adminEmailLabel = document.getElementById('org-admin-email-label');
   if (adminBar) {
-    adminBar.classList.toggle('hidden', !appState.auth.level2);
+    adminBar.classList.toggle('hidden', !appState.auth.authenticated);
   }
-  if (adminEmailLabel && appState.auth.adminUser) {
-    adminEmailLabel.textContent = appState.auth.adminUser.email || 'Administrador HOLOC';
+  if (adminEmailLabel && appState.auth.user) {
+    adminEmailLabel.textContent = appState.auth.user.email || 'Equipe HOLOC';
   }
 }
 
@@ -167,36 +139,29 @@ function ativarAbaVisual(tabName) {
 }
 
 /**
- * Solicita navegação para uma aba, exigindo autenticação Nível 1 ou Nível 2 quando necessário
+ * Solicita navegação para uma aba, exigindo login unificado nas abas restritas
  */
 function navegarParaAba(tabName) {
-  const nivelNecessario = TAB_ACCESS_LEVEL[tabName] ?? 0;
-
-  if (possuiPermissaoNivel(nivelNecessario)) {
+  if (!PROTECTED_TABS.has(tabName) || appState.auth.authenticated) {
     ativarAbaVisual(tabName);
     return;
   }
 
-  abrirModalAutenticacao(nivelNecessario, () => {
+  abrirModalAutenticacao(() => {
     ativarAbaVisual(tabName);
   });
 }
 
 /**
- * Abre o modal de autenticação:
- * - Nível 2: Acesso Administrativo (E-mail + Senha via Firebase Auth, igual ao Sistema de Ponto)
- * - Nível 1: Acesso da Equipe de Credenciamento (Senha de Segurança do HOLOC)
+ * Abre o modal unificado de login (E-mail e Senha via Firebase Authentication)
  */
-function abrirModalAutenticacao(nivel, onAuthorized) {
-  if (possuiPermissaoNivel(nivel)) {
+function abrirModalAutenticacao(onAuthorized) {
+  if (appState.auth.authenticated) {
     if (typeof onAuthorized === 'function') onAuthorized();
     return;
   }
 
   const modal = document.getElementById('modal-auth');
-  const titleEl = document.getElementById('modal-auth-title');
-  const descEl = document.getElementById('modal-auth-desc');
-  const emailGroupEl = document.getElementById('auth-email-group');
   const emailInputEl = document.getElementById('auth-email-input');
   const passInputEl = document.getElementById('auth-password-input');
   const errorEl = document.getElementById('auth-error-msg');
@@ -204,40 +169,11 @@ function abrirModalAutenticacao(nivel, onAuthorized) {
 
   if (!modal) return;
 
-  appState.pendingAuth = {
-    nivel,
-    onAuthorized
-  };
+  appState.pendingAuthCallback = typeof onAuthorized === 'function' ? onAuthorized : null;
 
-  const isNivel2 = nivel === 2;
-
-  if (titleEl) {
-    titleEl.textContent = isNivel2 ? 'Acesso Administrativo' : 'Acesso da Equipe';
-  }
-
-  if (descEl) {
-    descEl.textContent = isNivel2
-      ? 'Entre com as credenciais autorizadas do HOLOC.'
-      : 'Informe a senha de segurança da equipe de credenciamento do HOLOC.';
-  }
-
-  if (emailGroupEl) {
-    emailGroupEl.classList.toggle('hidden', !isNivel2);
-  }
-
-  if (emailInputEl) {
-    emailInputEl.required = isNivel2;
-    emailInputEl.value = '';
-  }
-
-  if (passInputEl) {
-    passInputEl.value = '';
-  }
-
-  if (submitBtn) {
-    submitBtn.textContent = isNivel2 ? 'Entrar' : 'Desbloquear';
-  }
-
+  if (emailInputEl) emailInputEl.value = '';
+  if (passInputEl) passInputEl.value = '';
+  if (submitBtn) submitBtn.textContent = 'Entrar';
   if (errorEl) {
     errorEl.classList.add('hidden');
     errorEl.textContent = '';
@@ -246,11 +182,7 @@ function abrirModalAutenticacao(nivel, onAuthorized) {
   modal.classList.remove('hidden');
 
   setTimeout(() => {
-    if (isNivel2 && emailInputEl) {
-      emailInputEl.focus();
-    } else {
-      passInputEl?.focus();
-    }
+    emailInputEl?.focus();
   }, 50);
 }
 
@@ -267,24 +199,20 @@ function fecharModalAutenticacao() {
     errorEl.classList.add('hidden');
     errorEl.textContent = '';
   }
-  appState.pendingAuth = null;
+  appState.pendingAuthCallback = null;
 }
 
 /**
- * Processa a submissão do modal de autenticação (Nível 1 ou Nível 2)
+ * Processa a submissão do modal de login unificado
  */
 async function handleAuthFormSubmit(event) {
   event.preventDefault();
-
-  const pending = appState.pendingAuth;
-  if (!pending) return;
 
   const emailInputEl = document.getElementById('auth-email-input');
   const passInputEl = document.getElementById('auth-password-input');
   const errorEl = document.getElementById('auth-error-msg');
   const submitBtn = document.getElementById('btn-auth-submit');
 
-  const isNivel2 = pending.nivel === 2;
   const emailDigitado = emailInputEl?.value || '';
   const senhaDigitada = passInputEl?.value || '';
 
@@ -295,8 +223,8 @@ async function handleAuthFormSubmit(event) {
     }
   };
 
-  if (isNivel2 && !emailDigitado.trim()) {
-    exibirErro('Informe o e-mail administrativo autorizado.');
+  if (!emailDigitado.trim()) {
+    exibirErro('Informe o e-mail autorizado.');
     emailInputEl?.focus();
     return;
   }
@@ -314,44 +242,29 @@ async function handleAuthFormSubmit(event) {
   }
 
   try {
-    if (isNivel2) {
-      const user = await autenticarAdminEmailSenha(emailDigitado, senhaDigitada);
-      appState.auth.adminUser = user;
-      appState.auth.level2 = true;
-      appState.auth.level1 = true;
-      salvarSessaoNivel1();
-    } else {
-      const valida = await validarSenhaNivel1(senhaDigitada);
-      if (!valida) {
-        exibirErro('Senha de segurança incorreta. Verifique e tente novamente.');
-        if (passInputEl) {
-          passInputEl.value = '';
-          passInputEl.focus();
-        }
-        return;
-      }
-      appState.auth.level1 = true;
-      salvarSessaoNivel1();
+    const user = await autenticarAdminEmailSenha(emailDigitado, senhaDigitada);
+
+    if (!usuarioAutorizado(user)) {
+      await logoutAdmin();
+      exibirErro('Esta conta não possui permissão para o painel de eventos.');
+      return;
     }
 
+    appState.auth.user = user;
+    appState.auth.authenticated = true;
     atualizarIconesCadeado();
 
-    const callback = pending.onAuthorized;
+    const callback = appState.pendingAuthCallback;
     fecharModalAutenticacao();
 
-    showToast(
-      isNivel2
-        ? 'Acesso Administrativo liberado com sucesso!'
-        : 'Acesso da equipe de credenciamento liberado!',
-      'success'
-    );
+    showToast('Acesso liberado com sucesso!', 'success');
 
     if (typeof callback === 'function') {
       callback();
     }
   } catch (error) {
     console.error('[HOLOC Eventos] Falha na autenticação:', error);
-    exibirErro(error.message || 'Credenciais inválidas ou erro de conexão.');
+    exibirErro(error.message || 'E-mail ou senha incorretos.');
     if (passInputEl) {
       passInputEl.value = '';
       passInputEl.focus();
@@ -359,9 +272,63 @@ async function handleAuthFormSubmit(event) {
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = originalText || (isNivel2 ? 'Entrar' : 'Desbloquear');
+      submitBtn.textContent = originalText || 'Entrar';
     }
   }
+}
+
+/**
+ * Ativa ou desativa a sincronização em tempo real dos dados sensíveis conforme o login
+ */
+function sincronizarListenersRestritos(ativar) {
+  if (!ativar) {
+    if (typeof appState.unsubscribeRestritos === 'function') {
+      appState.unsubscribeRestritos();
+      appState.unsubscribeRestritos = null;
+    }
+    appState.participantes = [];
+    appState.sorteios = [];
+    updateInscritosParticipantes([]);
+    updateSorteioDados({ participantes: [], sorteios: [] });
+    updateOrganizacaoDados({ participantes: [], sorteios: [] });
+    return;
+  }
+
+  if (typeof appState.unsubscribeRestritos === 'function') {
+    return;
+  }
+
+  appState.unsubscribeRestritos = observarDadosRestritos({
+    onParticipantesChange: (participantes) => {
+      appState.participantes = participantes;
+      atualizarStatusConexao(true);
+      updateInscritosParticipantes(participantes);
+      updateSorteioDados({
+        participantes,
+        sorteios: appState.sorteios
+      });
+      updateOrganizacaoDados({
+        participantes,
+        sorteios: appState.sorteios
+      });
+    },
+    onSorteiosChange: (sorteios) => {
+      appState.sorteios = sorteios;
+      atualizarStatusConexao(true);
+      updateSorteioDados({
+        participantes: appState.participantes,
+        sorteios
+      });
+      updateOrganizacaoDados({
+        participantes: appState.participantes,
+        sorteios
+      });
+    },
+    onError: () => {
+      atualizarStatusConexao(false);
+      showToast('Atenção: instabilidade ao sincronizar a lista de inscritos.', 'warning');
+    }
+  });
 }
 
 /**
@@ -417,7 +384,7 @@ function atualizarStatusConexao(conectado) {
 }
 
 /**
- * Configura ouvintes globais de navegação, modais e sessão administrativa
+ * Configura ouvintes globais de navegação, modais e sessão
  */
 function bindGlobalUI() {
   const navButtons = document.querySelectorAll('.nav-tab[data-tab]');
@@ -445,20 +412,21 @@ function bindGlobalUI() {
     });
   }
 
-  // Botão de encerrar sessão administrativa na aba Organização
+  // Botão de encerrar sessão na aba Organização
   const btnAdminLogout = document.getElementById('btn-admin-logout');
   if (btnAdminLogout) {
     btnAdminLogout.addEventListener('click', async () => {
       try {
         await logoutAdmin();
-        appState.auth.level2 = false;
-        appState.auth.adminUser = null;
+        appState.auth.authenticated = false;
+        appState.auth.user = null;
+        sincronizarListenersRestritos(false);
         atualizarIconesCadeado();
         ativarAbaVisual('inscricao');
-        showToast('Sessão administrativa encerrada.', 'info');
+        showToast('Sessão encerrada com sucesso.', 'info');
       } catch (error) {
-        console.error('[HOLOC Eventos] Erro ao sair da conta admin:', error);
-        showToast('Não foi possível encerrar a sessão administrativa.', 'error');
+        console.error('[HOLOC Eventos] Erro ao encerrar sessão:', error);
+        showToast('Não foi possível encerrar a sessão.', 'error');
       }
     });
   }
@@ -486,6 +454,30 @@ function bindGlobalUI() {
     });
   }
 
+  // Modal de Política de Privacidade e Termos de Uso (LGPD)
+  const modalLgpd = document.getElementById('modal-lgpd');
+  const openLgpdTriggers = document.querySelectorAll('[data-open-lgpd]');
+  const closeLgpdTriggers = document.querySelectorAll('[data-close-lgpd]');
+
+  openLgpdTriggers.forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (modalLgpd) modalLgpd.classList.remove('hidden');
+    });
+  });
+
+  closeLgpdTriggers.forEach((el) => {
+    el.addEventListener('click', () => {
+      if (modalLgpd) modalLgpd.classList.add('hidden');
+    });
+  });
+
+  if (modalLgpd) {
+    modalLgpd.addEventListener('click', (e) => {
+      if (e.target === modalLgpd) modalLgpd.classList.add('hidden');
+    });
+  }
+
   // Fechar modais com Escape
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -495,6 +487,9 @@ function bindGlobalUI() {
       if (modalConfirm && !modalConfirm.classList.contains('hidden')) {
         fecharModalConfirmacao();
       }
+      if (modalLgpd && !modalLgpd.classList.contains('hidden')) {
+        modalLgpd.classList.add('hidden');
+      }
     }
   });
 }
@@ -503,35 +498,23 @@ function bindGlobalUI() {
  * Inicialização principal da aplicação HOLOC Eventos
  */
 function bootstrapApp() {
-  carregarSessaoNivel1();
   bindGlobalUI();
   atualizarIconesCadeado();
 
-  // Sincroniza estado de login administrativo do Firebase Authentication
-  observarAuthAdmin((user) => {
-    appState.auth.adminUser = user;
-    appState.auth.level2 = Boolean(user);
-    if (user) {
-      appState.auth.level1 = true;
-      salvarSessaoNivel1();
-    }
-    atualizarIconesCadeado();
-  });
-
-  const requestLevel2Auth = (onAuthorized) => abrirModalAutenticacao(2, onAuthorized);
+  const requestAuth = (onAuthorized) => abrirModalAutenticacao(onAuthorized);
 
   // Inicializa os 4 módulos funcionais
   initInscricaoModule({ showToast });
 
   initInscritosModule({
     showToast,
-    requestLevel2Auth,
+    requestLevel2Auth: requestAuth,
     openConfirmModal
   });
 
   initSorteioModule({
     showToast,
-    requestLevel2Auth,
+    requestLevel2Auth: requestAuth,
     openConfirmModal
   });
 
@@ -540,8 +523,21 @@ function bootstrapApp() {
     openConfirmModal
   });
 
-  // Conecta aos listeners em tempo real do nó isolado `holoc_credenciamento/evento_ativo`
-  observarEventoAtivo({
+  // Observa estado de autenticação e só carrega listas restritas quando autenticado
+  observarAuthAdmin((user) => {
+    const autorizado = usuarioAutorizado(user);
+    appState.auth.user = autorizado ? user : null;
+    appState.auth.authenticated = autorizado;
+    atualizarIconesCadeado();
+    sincronizarListenersRestritos(autorizado);
+
+    if (!autorizado && PROTECTED_TABS.has(appState.activeTab)) {
+      ativarAbaVisual('inscricao');
+    }
+  });
+
+  // Escuta pública apenas das informações do evento ativo (`evento_ativo/info`)
+  observarEventoInfoPublico({
     onInfoChange: (info) => {
       appState.eventoInfo = info;
       atualizarStatusConexao(true);
@@ -549,32 +545,6 @@ function bootstrapApp() {
       updateInscritosEventoInfo(info);
       updateSorteioEventoInfo(info);
       updateOrganizacaoEventoInfo(info);
-    },
-    onParticipantesChange: (participantes) => {
-      appState.participantes = participantes;
-      atualizarStatusConexao(true);
-      updateInscricaoParticipantes(participantes);
-      updateInscritosParticipantes(participantes);
-      updateSorteioDados({
-        participantes,
-        sorteios: appState.sorteios
-      });
-      updateOrganizacaoDados({
-        participantes,
-        sorteios: appState.sorteios
-      });
-    },
-    onSorteiosChange: (sorteios) => {
-      appState.sorteios = sorteios;
-      atualizarStatusConexao(true);
-      updateSorteioDados({
-        participantes: appState.participantes,
-        sorteios
-      });
-      updateOrganizacaoDados({
-        participantes: appState.participantes,
-        sorteios
-      });
     },
     onError: () => {
       atualizarStatusConexao(false);

@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Configuração e Inicialização do Firebase (DB + Auth)
- * Arquivo: js/config/firebase-config.js (4 de 11)
+ * Arquivo: js/config/firebase-config.js
  * ==========================================================================
  */
 
@@ -26,11 +26,11 @@ export const FIREBASE_PATHS = Object.freeze({
   eventoAtivo: 'holoc_credenciamento/evento_ativo',
   eventoInfo: 'holoc_credenciamento/evento_ativo/info',
   participantes: 'holoc_credenciamento/evento_ativo/participantes',
-  sorteios: 'holoc_credenciamento/evento_ativo/sorteios',
-  senhaNivel1: 'configuracoes/senhaPonto'
+  participantesIdxEmail: 'holoc_credenciamento/evento_ativo/participantes_idx/email',
+  participantesIdxDocumento: 'holoc_credenciamento/evento_ativo/participantes_idx/documento',
+  participantesStatus: 'holoc_credenciamento/evento_ativo/participantes_status',
+  sorteios: 'holoc_credenciamento/evento_ativo/sorteios'
 });
-
-export const DEFAULT_SENHA_NIVEL_1 = 'holocufma';
 
 // Inicializa o app Firebase de forma segura (evitando duplicidade de instância)
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
