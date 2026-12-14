@@ -1014,6 +1014,30 @@
     <a href="#privacidade" data-open-lgpd style="color:var(--primary);text-decoration:underline;">Política de Privacidade (LGPD)</a>
   </footer>
 
+  <div class="dev-credit">
+    Desenvolvido por <strong style="color:var(--accent, #f59e0b);font-weight:700;">Glauberson Portugal</strong> • HOLOC / UFMA
+  </div>
+  <style>
+    .dev-credit {
+      position: fixed;
+      right: 18px;
+      bottom: 14px;
+      z-index: 40;
+      font-size: 0.78rem;
+      color: var(--text-muted, #7c8594);
+      pointer-events: none;
+      user-select: none;
+    }
+    @media (max-width: 900px) {
+      .dev-credit {
+        position: static;
+        text-align: center;
+        padding: 0 1rem 1rem;
+        margin-top: -0.5rem;
+      }
+    }
+  </style>
+
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
