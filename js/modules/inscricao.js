@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos — Módulo Público de Inscrição e Consulta de Participantes
+ * HOLOC Eventos — Módulo Público de Inscrição, Cronômetro e Consulta
  * Arquivo: js/modules/inscricao.js
  * ==========================================================================
  */
@@ -40,8 +40,16 @@ let state = {
     data: '',
     local: '',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
-    inscricoesAbertas: true
+    inscricoesAbertas: true,
+    inscricaoInicio: '',
+    inscricaoFim: '',
+    vagasMaximas: 0,
+    totalInscritos: 0
   },
+  contagemPublicaLive: null,
+  incrementoLocal: 0,
+  countdownTimerId: null,
+  ultimoEstadoFormAberto: null,
   showToast: null
 };
 
@@ -63,10 +71,219 @@ function formatarDataEvento(dataStr) {
   return dataStr;
 }
 
+function parseLocalDateTime(str) {
+  if (!str || typeof str !== 'string') return null;
+  const match = str.trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!match) {
+    const parsed = new Date(str);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const [, y, m, d, hh, mm, ss = '0'] = match;
+  const dt = new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss), 0);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+function formatarDataHoraBR(dateObj) {
+  if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return '';
+  const dia = String(dateObj.getDate()).padStart(2, '0');
+  const mes = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const ano = dateObj.getFullYear();
+  const hora = String(dateObj.getHours()).padStart(2, '0');
+  const min = String(dateObj.getMinutes()).padStart(2, '0');
+  return `${dia}/${mes}/${ano} às ${hora}:${min}`;
+}
+
 function notify(message, type = 'info') {
   if (typeof state.showToast === 'function') {
     state.showToast(message, type);
   }
+}
+
+function obterTotalInscritosAtual() {
+  if (typeof state.contagemPublicaLive === 'number') {
+    return Math.max(0, state.contagemPublicaLive);
+  }
+  const baseInfo = Math.max(0, Number(state.eventoInfo.totalInscritos) || 0);
+  return baseInfo + state.incrementoLocal;
+}
+
+/**
+ * Avalia em tempo real o estado das inscrições considerando:
+ * 1) Chave geral manual (inscricoesAbertas)
+ * 2) Limite de vagas máximas (vagasMaximas)
+ * 3) Data/hora de abertura (inscricaoInicio)
+ * 4) Data/hora de encerramento (inscricaoFim)
+ */
+function avaliarStatusInscricoes(agora = new Date()) {
+  const chaveManualAberta = state.eventoInfo.inscricoesAbertas !== false;
+  const inicioDate = parseLocalDateTime(state.eventoInfo.inscricaoInicio);
+  const fimDate = parseLocalDateTime(state.eventoInfo.inscricaoFim);
+  const vagasMax = Math.max(0, Number(state.eventoInfo.vagasMaximas) || 0);
+  const inscritosAtual = obterTotalInscritosAtual();
+  const vagasEsgotadas = vagasMax > 0 && inscritosAtual >= vagasMax;
+  const vagasRestantes = vagasMax > 0 ? Math.max(0, vagasMax - inscritosAtual) : null;
+
+  if (!chaveManualAberta) {
+    return {
+      abertas: false,
+      motivo: 'manual',
+      badgeClass: 'badge-danger',
+      badgeHtml: `${SVG_ICONS.xCircle}<span>Inscrições Encerradas</span>`,
+      alertHtml:
+        '<strong>Inscrições encerradas:</strong> O cadastro online para este evento foi fechado pela organização.',
+      countdown: null
+    };
+  }
+
+  if (vagasEsgotadas) {
+    return {
+      abertas: false,
+      motivo: 'lotado',
+      badgeClass: 'badge-danger',
+      badgeHtml: `${SVG_ICONS.xCircle}<span>Vagas Esgotadas</span>`,
+      alertHtml: `<strong>Vagas esgotadas:</strong> Todas as ${vagasMax} vagas disponíveis para este evento já foram preenchidas.`,
+      countdown: null
+    };
+  }
+
+  if (inicioDate && agora.getTime() < inicioDate.getTime()) {
+    return {
+      abertas: false,
+      motivo: 'aguardando_abertura',
+      badgeClass: 'badge-warning',
+      badgeHtml: `${SVG_ICONS.clock}<span>Inscrições em Breve</span>`,
+      alertHtml: `<strong>Inscrições ainda não abertas:</strong> O formulário será liberado automaticamente em <strong>${escapeHtml(
+        formatarDataHoraBR(inicioDate)
+      )}</strong>.`,
+      countdown: {
+        label: 'Inscrições iniciam em',
+        targetDate: inicioDate
+      }
+    };
+  }
+
+  if (fimDate && agora.getTime() >= fimDate.getTime()) {
+    return {
+      abertas: false,
+      motivo: 'prazo_encerrado',
+      badgeClass: 'badge-danger',
+      badgeHtml: `${SVG_ICONS.xCircle}<span>Inscrições Encerradas</span>`,
+      alertHtml: `<strong>Prazo encerrado:</strong> O período de inscrições foi encerrado automaticamente em <strong>${escapeHtml(
+        formatarDataHoraBR(fimDate)
+      )}</strong>.`,
+      countdown: null
+    };
+  }
+
+  const textoVagas =
+    vagasMax > 0
+      ? `Inscrições Abertas (${vagasRestantes} vaga${vagasRestantes === 1 ? '' : 's'})`
+      : 'Inscrições Abertas';
+
+  return {
+    abertas: true,
+    motivo: 'abertas',
+    badgeClass: 'badge-success',
+    badgeHtml: `${SVG_ICONS.checkCircle}<span>${escapeHtml(textoVagas)}</span>`,
+    alertHtml: '',
+    countdown:
+      fimDate && agora.getTime() < fimDate.getTime()
+        ? {
+            label: 'Inscrições encerram em',
+            targetDate: fimDate
+          }
+        : null
+  };
+}
+
+/**
+ * Atualiza o mini-relógio regressivo do cabeçalho e o bloqueio automático do formulário
+ */
+function sincronizarRelogioEStatus(forcarFormControls = false) {
+  const agora = new Date();
+  const status = avaliarStatusInscricoes(agora);
+
+  const countdownBox = document.getElementById('header-countdown-box');
+  const countdownLabel = document.getElementById('header-countdown-label');
+  const daysEl = document.getElementById('cd-days');
+  const hoursEl = document.getElementById('cd-hours');
+  const minutesEl = document.getElementById('cd-minutes');
+  const secondsEl = document.getElementById('cd-seconds');
+
+  if (countdownBox) {
+    if (!status.countdown) {
+      countdownBox.classList.add('hidden');
+    } else {
+      countdownBox.classList.remove('hidden');
+      if (countdownLabel) {
+        countdownLabel.textContent = status.countdown.label;
+      }
+
+      const diffMs = Math.max(0, status.countdown.targetDate.getTime() - agora.getTime());
+      const totalSegundos = Math.floor(diffMs / 1000);
+      const dias = Math.floor(totalSegundos / 86400);
+      const horas = Math.floor((totalSegundos % 86400) / 3600);
+      const minutos = Math.floor((totalSegundos % 3600) / 60);
+      const segundos = totalSegundos % 60;
+
+      if (daysEl) daysEl.textContent = String(dias).padStart(2, '0');
+      if (hoursEl) hoursEl.textContent = String(horas).padStart(2, '0');
+      if (minutesEl) minutesEl.textContent = String(minutos).padStart(2, '0');
+      if (secondsEl) secondsEl.textContent = String(segundos).padStart(2, '0');
+    }
+  }
+
+  const statusEl = document.getElementById('hero-event-status');
+  if (statusEl) {
+    statusEl.innerHTML = status.badgeHtml;
+    statusEl.className = `badge ${status.badgeClass}`;
+  }
+
+  const closedAlertEl = document.getElementById('inscricao-closed-alert');
+  const closedTextEl = document.getElementById('inscricao-closed-text');
+  if (closedAlertEl) {
+    closedAlertEl.classList.toggle('hidden', status.abertas);
+    if (!status.abertas) {
+      if (closedTextEl) {
+        closedTextEl.innerHTML = status.alertHtml;
+      } else {
+        closedAlertEl.innerHTML = status.alertHtml;
+      }
+    }
+  }
+
+  const mudouEstado = state.ultimoEstadoFormAberto !== status.abertas;
+  if (forcarFormControls || mudouEstado) {
+    state.ultimoEstadoFormAberto = status.abertas;
+    const formEl = document.getElementById('form-inscricao');
+    if (formEl) {
+      const controls = formEl.querySelectorAll('input, button');
+      controls.forEach((ctrl) => {
+        if (ctrl.dataset.allowClosed === 'true') return;
+        ctrl.disabled = !status.abertas;
+      });
+    }
+  }
+
+  return status;
+}
+
+function iniciarTimerCronometro() {
+  if (state.countdownTimerId) {
+    clearInterval(state.countdownTimerId);
+  }
+  state.countdownTimerId = setInterval(() => {
+    sincronizarRelogioEStatus(false);
+  }, 1000);
+}
+
+/**
+ * Atualiza a contagem pública de inscritos (usada para cálculo de vagas disponíveis)
+ */
+export function updateInscricaoContagemPublica(total) {
+  state.contagemPublicaLive = Math.max(0, Number(total) || 0);
+  state.incrementoLocal = 0;
+  sincronizarRelogioEStatus(true);
 }
 
 /**
@@ -77,16 +294,13 @@ export function updateInscricaoEventoInfo(info) {
     ...state.eventoInfo,
     ...(info || {})
   };
+  state.incrementoLocal = 0;
 
   const titleEl = document.getElementById('hero-event-title');
   const descEl = document.getElementById('hero-event-desc');
   const dateEl = document.getElementById('hero-event-date');
   const locationEl = document.getElementById('hero-event-location');
-  const statusEl = document.getElementById('hero-event-status');
   const bannerEl = document.getElementById('hero-event-banner');
-
-  const formEl = document.getElementById('form-inscricao');
-  const closedAlertEl = document.getElementById('inscricao-closed-alert');
 
   if (titleEl) {
     titleEl.textContent = state.eventoInfo.nome || 'Evento HOLOC / UFMA';
@@ -106,15 +320,6 @@ export function updateInscricaoEventoInfo(info) {
     locationEl.innerHTML = `${SVG_ICONS.mapPin}<span>${escapeHtml(state.eventoInfo.local || 'UFMA — São Luís, MA')}</span>`;
   }
 
-  const abertas = state.eventoInfo.inscricoesAbertas !== false;
-
-  if (statusEl) {
-    statusEl.innerHTML = abertas
-      ? `${SVG_ICONS.checkCircle}<span>Inscrições Abertas</span>`
-      : `${SVG_ICONS.xCircle}<span>Inscrições Encerradas</span>`;
-    statusEl.className = `badge ${abertas ? 'badge-success' : 'badge-danger'}`;
-  }
-
   if (bannerEl) {
     const targetSrc = state.eventoInfo.bannerUrl || CLOUDINARY_CONFIG.fallbackImage;
     bannerEl.onerror = () => {
@@ -125,17 +330,7 @@ export function updateInscricaoEventoInfo(info) {
     bannerEl.alt = `Arte oficial do evento ${state.eventoInfo.nome || 'HOLOC'}`;
   }
 
-  if (formEl) {
-    const controls = formEl.querySelectorAll('input, button');
-    controls.forEach((ctrl) => {
-      if (ctrl.dataset.allowClosed === 'true') return;
-      ctrl.disabled = !abertas;
-    });
-  }
-
-  if (closedAlertEl) {
-    closedAlertEl.classList.toggle('hidden', abertas);
-  }
+  sincronizarRelogioEStatus(true);
 }
 
 /**
@@ -175,8 +370,16 @@ function renderFeedbackInscricao(tipo, titulo, detalhesHtml) {
 async function handleCadastroSubmit(event) {
   event.preventDefault();
 
-  if (state.eventoInfo.inscricoesAbertas === false) {
-    notify('As inscrições para este evento estão encerradas.', 'warning');
+  const statusAtual = avaliarStatusInscricoes(new Date());
+  if (!statusAtual.abertas) {
+    sincronizarRelogioEStatus(true);
+    if (statusAtual.motivo === 'lotado') {
+      notify('As vagas máximas para este evento já foram preenchidas.', 'warning');
+    } else if (statusAtual.motivo === 'aguardando_abertura') {
+      notify('As inscrições ainda não foram abertas. Aguarde o horário previsto.', 'warning');
+    } else {
+      notify('As inscrições para este evento estão encerradas.', 'warning');
+    }
     return;
   }
 
@@ -252,6 +455,10 @@ async function handleCadastroSubmit(event) {
       return;
     }
 
+    if (typeof state.contagemPublicaLive !== 'number') {
+      state.incrementoLocal += 1;
+    }
+
     const novo = resultado.participante;
     renderFeedbackInscricao(
       'success',
@@ -279,9 +486,9 @@ async function handleCadastroSubmit(event) {
     notify('Não foi possível concluir a inscrição. Verifique sua conexão e tente novamente.', 'error');
   } finally {
     if (submitBtn) {
-      submitBtn.disabled = state.eventoInfo.inscricoesAbertas === false;
       submitBtn.innerHTML = originalBtnHtml || 'Confirmar Inscrição';
     }
+    sincronizarRelogioEStatus(true);
   }
 }
 
@@ -374,4 +581,5 @@ export function initInscricaoModule({ showToast } = {}) {
   }
 
   updateInscricaoEventoInfo(state.eventoInfo);
+  iniciarTimerCronometro();
 }

@@ -10,11 +10,14 @@ import {
   observarAuthAdmin,
   logoutAdmin,
   observarEventoInfoPublico,
+  observarContagemPublicaInscritos,
+  sincronizarContagemInscritosInfo,
   observarDadosRestritos
 } from './services/firebase-service.js';
 import {
   initInscricaoModule,
-  updateInscricaoEventoInfo
+  updateInscricaoEventoInfo,
+  updateInscricaoContagemPublica
 } from './modules/inscricao.js';
 import {
   initInscritosModule,
@@ -302,6 +305,7 @@ function sincronizarListenersRestritos(ativar) {
     onParticipantesChange: (participantes) => {
       appState.participantes = participantes;
       atualizarStatusConexao(true);
+      updateInscricaoContagemPublica(participantes.length);
       updateInscritosParticipantes(participantes);
       updateSorteioDados({
         participantes,
@@ -311,6 +315,13 @@ function sincronizarListenersRestritos(ativar) {
         participantes,
         sorteios: appState.sorteios
       });
+
+      if (
+        appState.eventoInfo &&
+        Number(appState.eventoInfo.totalInscritos) !== participantes.length
+      ) {
+        sincronizarContagemInscritosInfo(participantes.length).catch(() => {});
+      }
     },
     onSorteiosChange: (sorteios) => {
       appState.sorteios = sorteios;
@@ -550,6 +561,11 @@ function bootstrapApp() {
       atualizarStatusConexao(false);
       showToast('Atenção: instabilidade na conexão com o banco de dados.', 'warning');
     }
+  });
+
+  // Observa contagem pública para calcular vagas disponíveis em tempo real
+  observarContagemPublicaInscritos((total) => {
+    updateInscricaoContagemPublica(total);
   });
 }
 

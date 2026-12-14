@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
- * HOLOC Eventos — Módulo de Organização, Importação Forms e Backup (Nível 2)
- * Arquivo: js/modules/organizacao.js (7 de 11)
+ * HOLOC Eventos — Módulo de Organização, Prazos, Importação Forms e Backup
+ * Arquivo: js/modules/organizacao.js
  * ==========================================================================
  */
 
@@ -25,7 +25,10 @@ let state = {
     data: '',
     local: '',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
-    inscricoesAbertas: true
+    inscricoesAbertas: true,
+    inscricaoInicio: '',
+    inscricaoFim: '',
+    vagasMaximas: 0
   },
   participantes: [],
   sorteios: [],
@@ -77,6 +80,9 @@ export function updateOrganizacaoEventoInfo(info) {
   const descInput = document.getElementById('org-evento-descricao');
   const dataInput = document.getElementById('org-evento-data');
   const localInput = document.getElementById('org-evento-local');
+  const inicioInput = document.getElementById('org-inscricao-inicio');
+  const fimInput = document.getElementById('org-inscricao-fim');
+  const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
 
@@ -84,6 +90,12 @@ export function updateOrganizacaoEventoInfo(info) {
   if (descInput) descInput.value = state.eventoInfo.descricao || '';
   if (dataInput) dataInput.value = state.eventoInfo.data || '';
   if (localInput) localInput.value = state.eventoInfo.local || '';
+  if (inicioInput) inicioInput.value = state.eventoInfo.inscricaoInicio || '';
+  if (fimInput) fimInput.value = state.eventoInfo.inscricaoFim || '';
+  if (vagasInput) {
+    const vagasVal = Number(state.eventoInfo.vagasMaximas) || 0;
+    vagasInput.value = vagasVal > 0 ? String(vagasVal) : '';
+  }
   if (bannerUrlInput) {
     bannerUrlInput.value =
       state.eventoInfo.bannerUrl &&
@@ -166,7 +178,7 @@ async function handleBannerFileChange(event) {
 }
 
 /**
- * Salva as informações gerais e status de inscrição do evento no Firebase
+ * Salva as informações gerais, cronograma automático e limite de vagas no Firebase
  */
 async function handleSalvarEventoSubmit(event) {
   event.preventDefault();
@@ -175,6 +187,9 @@ async function handleSalvarEventoSubmit(event) {
   const descInput = document.getElementById('org-evento-descricao');
   const dataInput = document.getElementById('org-evento-data');
   const localInput = document.getElementById('org-evento-local');
+  const inicioInput = document.getElementById('org-inscricao-inicio');
+  const fimInput = document.getElementById('org-inscricao-fim');
+  const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
   const saveBtn = document.getElementById('btn-salvar-evento');
@@ -186,6 +201,20 @@ async function handleSalvarEventoSubmit(event) {
     return;
   }
 
+  const inscricaoInicio = (inicioInput?.value || '').trim();
+  const inscricaoFim = (fimInput?.value || '').trim();
+
+  if (inscricaoInicio && inscricaoFim) {
+    const dtInicio = new Date(inscricaoInicio);
+    const dtFim = new Date(inscricaoFim);
+    if (!Number.isNaN(dtInicio.getTime()) && !Number.isNaN(dtFim.getTime()) && dtFim <= dtInicio) {
+      notify('A data/hora de encerramento deve ser posterior à data/hora de abertura.', 'warning');
+      fimInput?.focus();
+      return;
+    }
+  }
+
+  const vagasMaximas = Math.max(0, parseInt(vagasInput?.value || '0', 10) || 0);
   const bannerUrl =
     (bannerUrlInput?.value || '').trim() || CLOUDINARY_CONFIG.fallbackImage;
 
@@ -194,6 +223,10 @@ async function handleSalvarEventoSubmit(event) {
     descricao: (descInput?.value || '').trim(),
     data: (dataInput?.value || '').trim(),
     local: (localInput?.value || '').trim(),
+    inscricaoInicio,
+    inscricaoFim,
+    vagasMaximas,
+    totalInscritos: state.participantes.length,
     bannerUrl,
     inscricoesAbertas: abertasCheckbox ? Boolean(abertasCheckbox.checked) : true
   };
@@ -378,7 +411,7 @@ function handleEncerrarEventoClick() {
         previewBox.innerHTML = '';
       }
       if (uploadStatus) {
-        uploadStatus.textContent = 'Formatos aceitos: JPG, PNG, WEBP ou GIF (máx. 5 MB).';
+        uploadStatus.textContent = 'Formatos aceitos: JPG, PNG, WEBP ou GIF (tamanho máximo: 5 MB).';
         uploadStatus.style.color = '';
       }
 
@@ -413,7 +446,7 @@ function handleEncerrarEventoClick() {
 }
 
 /**
- * Inicializa os ouvintes da aba Organização (Nível 2)
+ * Inicializa os ouvintes da aba Organização
  */
 export function initOrganizacaoModule({ showToast, openConfirmModal } = {}) {
   state.showToast = showToast || null;
@@ -448,7 +481,7 @@ export function initOrganizacaoModule({ showToast, openConfirmModal } = {}) {
       if (bannerFileInput) bannerFileInput.value = '';
       const uploadStatus = document.getElementById('org-upload-status');
       if (uploadStatus) {
-        uploadStatus.textContent = 'Formatos aceitos: JPG, PNG, WEBP ou GIF (máx. 5 MB).';
+        uploadStatus.textContent = 'Formatos aceitos: JPG, PNG, WEBP ou GIF (tamanho máximo: 5 MB).';
         uploadStatus.style.color = '';
       }
       updateBannerPreview(CLOUDINARY_CONFIG.fallbackImage);

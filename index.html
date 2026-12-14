@@ -31,9 +31,40 @@
           </div>
         </div>
 
-        <div id="live-status-pill" class="live-status-pill" title="Status da sincronização em tempo real">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="live-status-text">Conectando...</span>
+        <div class="header-status-cluster">
+          <!-- Mini-relógio regressivo (exibido automaticamente quando há cronograma ativo) -->
+          <div id="header-countdown-box" class="header-countdown hidden" aria-live="polite">
+            <div class="header-countdown-header">
+              <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+              <span id="header-countdown-label">Inscrições encerram em</span>
+            </div>
+            <div class="header-countdown-grid">
+              <div class="countdown-unit">
+                <span id="cd-days" class="countdown-num">00</span>
+                <span class="countdown-unit-label">DIAS</span>
+              </div>
+              <div class="countdown-unit">
+                <span id="cd-hours" class="countdown-num">00</span>
+                <span class="countdown-unit-label">HRS</span>
+              </div>
+              <div class="countdown-unit">
+                <span id="cd-minutes" class="countdown-num">00</span>
+                <span class="countdown-unit-label">MIN</span>
+              </div>
+              <div class="countdown-unit">
+                <span id="cd-seconds" class="countdown-num">00</span>
+                <span class="countdown-unit-label">SEG</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="live-status-pill" class="live-status-pill" title="Status da sincronização em tempo real">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="live-status-text">Conectando...</span>
+          </div>
         </div>
       </div>
 
@@ -192,7 +223,9 @@
           class="consulta-result hidden"
           style="border-color:var(--danger-border);background:var(--danger-soft);color:var(--danger);margin-bottom:1rem;"
         >
-          <strong>Inscrições encerradas:</strong> O cadastro online para este evento foi fechado pela organização.
+          <span id="inscricao-closed-text">
+            <strong>Inscrições encerradas:</strong> O cadastro online para este evento foi fechado pela organização.
+          </span>
         </div>
 
         <form id="form-inscricao" novalidate>
@@ -558,7 +591,7 @@
         <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
           <span class="badge badge-success">Sessão Autenticada Ativa</span>
           <span id="org-admin-email-label" style="font-size:0.88rem;color:var(--text-secondary);font-weight:600;">
-            eventos@holoc.ufma.br
+            holoc.eventos@gmail.com
           </span>
         </div>
         <button type="button" id="btn-admin-logout" class="btn btn-secondary btn-sm">
@@ -582,118 +615,216 @@
                   <circle cx="8.5" cy="8.5" r="1.5"></circle>
                   <polyline points="21 15 16 10 5 21"></polyline>
                 </svg>
-                <span>Configurações e Arte do Evento Ativo</span>
+                <span>Configurações, Prazos e Arte do Evento</span>
               </h3>
-              <p class="card-subtitle">Personalize o título, local, arte oficial de divulgação e abertura de inscrições.</p>
+              <p class="card-subtitle">
+                Configure as informações públicas, os horários automáticos de abertura/fechamento, o limite de vagas e o banner oficial.
+              </p>
             </div>
           </div>
 
           <form id="form-org-evento" novalidate>
-            <div class="form-group">
-              <label class="form-label" for="org-evento-nome">
-                Nome do Evento <span class="required">*</span>
-              </label>
-              <input
-                type="text"
-                id="org-evento-nome"
-                class="form-control"
-                placeholder="Ex.: I Seminário de Hospitalidade e Lazer do HOLOC"
-                required
-              >
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="org-evento-descricao">
-                Descrição / Subtítulo Público
-              </label>
-              <textarea
-                id="org-evento-descricao"
-                class="form-control"
-                rows="3"
-                placeholder="Breve orientação exibida na página inicial de inscrição..."
-              ></textarea>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="org-evento-data">Data do Evento</label>
-                <input type="date" id="org-evento-data" class="form-control">
+            <!-- Bloco 1: Identificação, Data e Local -->
+            <div class="org-section-block">
+              <div class="org-section-heading">
+                <span class="org-step-pill">1</span>
+                <div>
+                  <strong>Informações Gerais do Evento</strong>
+                  <span>Exibidas no cartão principal para todos os visitantes</span>
+                </div>
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="org-evento-local">Local</label>
+                <label class="form-label" for="org-evento-nome">
+                  Nome do Evento <span class="required">*</span>
+                </label>
                 <input
                   type="text"
-                  id="org-evento-local"
+                  id="org-evento-nome"
                   class="form-control"
-                  placeholder="Ex.: Auditório Fábrica Santa Amélia — UFMA"
+                  placeholder="Ex.: I Seminário de Hospitalidade e Lazer do HOLOC"
+                  required
                 >
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="org-evento-descricao">
+                  Descrição / Subtítulo Público
+                </label>
+                <textarea
+                  id="org-evento-descricao"
+                  class="form-control"
+                  rows="3"
+                  placeholder="Breve orientação exibida na página inicial de inscrição..."
+                ></textarea>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="org-evento-data">Data de Realização do Evento</label>
+                  <input type="date" id="org-evento-data" class="form-control">
+                  <span class="form-help">Dia em que o evento vai acontecer (aparece no selo informativo).</span>
+                </div>
+
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="org-evento-local">Local do Evento</label>
+                  <input
+                    type="text"
+                    id="org-evento-local"
+                    class="form-control"
+                    placeholder="Ex.: Auditório Fábrica Santa Amélia — UFMA"
+                  >
+                  <span class="form-help">Auditório, sala ou endereço mostrado aos inscritos.</span>
+                </div>
               </div>
             </div>
 
-            <div class="form-group">
-              <label class="form-label" for="org-evento-banner-file">
-                Enviar Arte / Banner do Evento (Cloudinary)
-              </label>
-              <input
-                type="file"
-                id="org-evento-banner-file"
-                class="form-control"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-              >
-              <span id="org-upload-status" class="form-help">
-                Formatos aceitos: JPG, PNG, WEBP ou GIF (máx. 5 MB).
-              </span>
-
-              <div class="specs-box">
-                <div class="specs-box-title">
-                  <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                  </svg>
-                  <span>Especificações Recomendadas para Criação da Arte</span>
+            <!-- Bloco 2: Cronograma Automático e Vagas Máximas -->
+            <div class="org-section-block">
+              <div class="org-section-heading">
+                <span class="org-step-pill">2</span>
+                <div>
+                  <strong>Cronograma Automático e Limite de Vagas</strong>
+                  <span>Controla o relógio do topo e abre/fecha o formulário sozinho</span>
                 </div>
-                <ul class="specs-list">
-                  <li><strong>Banner Horizontal / Telão (Ideal):</strong> <code>1920 × 1080 px</code> ou <code>1280 × 720 px</code> (proporção <strong>16:9</strong>)</li>
-                  <li><strong>Card Quadrado ou Retrato (Instagram):</strong> <code>1080 × 1080 px</code> (<strong>1:1</strong>) ou <code>1080 × 1350 px</code> (<strong>4:5</strong>) — exibido por inteiro sem cortes</li>
-                  <li><strong>Arquivo e Peso:</strong> PNG (melhor nitidez para textos), JPG ou WEBP até <strong>5 MB</strong></li>
+              </div>
+
+              <div class="org-info-banner">
+                <strong>Como funciona o relógio automático:</strong>
+                <ul>
+                  <li><strong>Antes da abertura:</strong> o relógio no topo mostra <em>“Inscrições iniciam em”</em> e mantém o formulário bloqueado até o horário exato.</li>
+                  <li><strong>Durante o período aberto:</strong> ao zerar, o formulário libera sozinho e o relógio muda para <em>“Inscrições encerram em”</em>.</li>
+                  <li><strong>Encerramento ou lotação:</strong> quando o prazo final zerar ou as vagas máximas forem preenchidas, o cadastro fecha automaticamente.</li>
                 </ul>
               </div>
-            </div>
 
-            <div class="form-group">
-              <label class="form-label" for="org-evento-banner-url">
-                Ou URL Direta da Imagem
-              </label>
-              <div style="display:flex;gap:0.5rem;">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="org-inscricao-inicio">
+                    Abertura das Inscrições (Data e Hora)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    id="org-inscricao-inicio"
+                    class="form-control"
+                  >
+                  <span class="form-help">
+                    Opcional. Deixe vazio se as inscrições já puderem começar imediatamente.
+                  </span>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label" for="org-inscricao-fim">
+                    Encerramento das Inscrições (Data e Hora)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    id="org-inscricao-fim"
+                    class="form-control"
+                  >
+                  <span class="form-help">
+                    Opcional. Define até que dia e hora exatos o formulário aceita cadastros.
+                  </span>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="org-evento-vagas">
+                  Quantidade Máxima de Vagas (Capacidade do Evento)
+                </label>
                 <input
-                  type="url"
-                  id="org-evento-banner-url"
+                  type="number"
+                  id="org-evento-vagas"
                   class="form-control"
-                  placeholder="https://res.cloudinary.com/..."
+                  min="0"
+                  step="1"
+                  placeholder="Ex.: 120 (deixe vazio ou 0 para vagas ilimitadas)"
                 >
-                <button type="button" id="btn-reset-banner" class="btn btn-secondary btn-sm">
-                  Logo Padrão
-                </button>
-              </div>
-              <div class="image-preview-box">
-                <img
-                  id="org-banner-preview"
-                  src="assets/img/Logo Holoc novo branco.svg"
-                  alt="Prévia da arte do evento"
-                >
+                <span class="form-help">
+                  Quando o número de inscritos atingir esse limite, as inscrições fecham sozinhas. Se alguém for removido da lista dentro do prazo, a vaga reabre automaticamente.
+                </span>
               </div>
             </div>
 
-            <div class="form-group">
-              <label class="checkbox-label">
-                <input type="checkbox" id="org-evento-abertas" checked>
-                <span>Inscrições públicas abertas na aba "Inscrição"</span>
-              </label>
+            <!-- Bloco 3: Arte Oficial e Controle Manual -->
+            <div class="org-section-block">
+              <div class="org-section-heading">
+                <span class="org-step-pill">3</span>
+                <div>
+                  <strong>Arte Oficial e Disponibilidade Manual</strong>
+                  <span>Banner de divulgação e chave geral de abertura</span>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="org-evento-banner-file">
+                  Enviar Arte / Banner do Evento (Cloudinary)
+                </label>
+                <input
+                  type="file"
+                  id="org-evento-banner-file"
+                  class="form-control"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                >
+                <span id="org-upload-status" class="form-help">
+                  Formatos aceitos: JPG, PNG, WEBP ou GIF (tamanho máximo: 5 MB).
+                </span>
+
+                <div class="specs-box">
+                  <div class="specs-box-title">
+                    <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <line x1="12" y1="16" x2="12" y2="12"></line>
+                      <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <span>Guia de Medidas Recomendadas para a Arte</span>
+                  </div>
+                  <ul class="specs-list">
+                    <li><strong>Banner Horizontal / Telão (Ideal):</strong> <code>1920 × 1080 px</code> ou <code>1280 × 720 px</code> (proporção <strong>16:9</strong>) — preenche melhor o topo da página.</li>
+                    <li><strong>Card Quadrado ou Retrato (Instagram):</strong> <code>1080 × 1080 px</code> (<strong>1:1</strong>) ou <code>1080 × 1350 px</code> (<strong>4:5</strong>) — a imagem aparece inteira sem cortes nas bordas.</li>
+                    <li><strong>Qualidade e Peso:</strong> prefira <strong>PNG</strong> quando a arte tiver textos ou logomarcas pequenas, ou <strong>JPG / WEBP</strong> até <strong>5 MB</strong>.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="org-evento-banner-url">
+                  Ou Cole a URL Direta da Imagem
+                </label>
+                <div style="display:flex;gap:0.5rem;">
+                  <input
+                    type="url"
+                    id="org-evento-banner-url"
+                    class="form-control"
+                    placeholder="https://res.cloudinary.com/..."
+                  >
+                  <button type="button" id="btn-reset-banner" class="btn btn-secondary btn-sm">
+                    Logo Padrão
+                  </button>
+                </div>
+                <div class="image-preview-box">
+                  <img
+                    id="org-banner-preview"
+                    src="assets/img/Logo Holoc novo branco.svg"
+                    alt="Prévia da arte do evento"
+                  >
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="checkbox-label" style="align-items:flex-start;">
+                  <input type="checkbox" id="org-evento-abertas" checked style="margin-top:0.2rem;">
+                  <span>
+                    <strong>Inscrições públicas habilitadas (chave geral)</strong><br>
+                    <small style="color:var(--text-muted);font-weight:400;">
+                      Se você desmarcar esta opção, o formulário fecha imediatamente mesmo que ainda esteja dentro do prazo ou com vagas disponíveis.
+                    </small>
+                  </span>
+                </label>
+              </div>
             </div>
 
-            <button type="submit" id="btn-salvar-evento" class="btn btn-primary">
+            <button type="submit" id="btn-salvar-evento" class="btn btn-primary btn-lg" style="width:100%;">
               <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
                 <polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -835,7 +966,7 @@
               type="email"
               id="auth-email-input"
               class="form-control"
-              placeholder="eventos@holoc.ufma.br"
+              placeholder="holoc.eventos@gmail.com"
               autocomplete="email"
               required
             >
@@ -1017,7 +1148,153 @@
   <div class="dev-credit">
     Desenvolvido por <strong style="color:var(--accent, #f59e0b);font-weight:700;">Glauberson Portugal</strong> • HOLOC / UFMA
   </div>
+
   <style>
+    /* Cluster direito do cabeçalho (Mini-relógio + Sincronizado ao vivo) */
+    .header-status-cluster {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .header-countdown {
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+      padding: 0.42rem 0.62rem;
+      border-radius: 10px;
+      background: var(--bg-card, rgba(15, 23, 42, 0.85));
+      border: 1px solid var(--border-color, rgba(255, 255, 255, 0.09));
+      border-top: 2px solid var(--primary, #14b8a6);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    }
+
+    .header-countdown.hidden {
+      display: none !important;
+    }
+
+    .header-countdown-header {
+      display: flex;
+      align-items: center;
+      gap: 0.32rem;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-secondary, #cbd5e1);
+      letter-spacing: 0.01em;
+    }
+
+    .header-countdown-header svg {
+      color: var(--primary, #14b8a6);
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+
+    .header-countdown-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(38px, 1fr));
+      gap: 0.32rem;
+    }
+
+    .countdown-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem 0.32rem;
+      border-radius: 6px;
+      background: rgba(11, 18, 32, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .countdown-num {
+      font-size: 0.92rem;
+      font-weight: 800;
+      line-height: 1.1;
+      color: var(--primary, #14b8a6);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .countdown-unit-label {
+      font-size: 0.54rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-muted, #94a3b8);
+      margin-top: 1px;
+    }
+
+    /* Blocos organizados na aba Organização */
+    .org-section-block {
+      padding: 1rem 1.05rem;
+      margin-bottom: 1.15rem;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.018);
+      border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+    }
+
+    .org-section-heading {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.95rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.07));
+    }
+
+    .org-section-heading strong {
+      display: block;
+      font-size: 0.94rem;
+      color: var(--text-main, #f8fafc);
+    }
+
+    .org-section-heading span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted, #94a3b8);
+    }
+
+    .org-step-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.14);
+      border: 1px solid rgba(20, 184, 166, 0.38);
+      color: var(--primary, #14b8a6);
+      font-size: 0.78rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .org-info-banner {
+      padding: 0.75rem 0.9rem;
+      margin-bottom: 0.95rem;
+      border-radius: 8px;
+      background: rgba(20, 184, 166, 0.07);
+      border: 1px solid rgba(20, 184, 166, 0.24);
+      font-size: 0.81rem;
+      line-height: 1.5;
+      color: var(--text-secondary, #cbd5e1);
+    }
+
+    .org-info-banner strong {
+      color: var(--text-main, #f8fafc);
+    }
+
+    .org-info-banner ul {
+      margin: 0.35rem 0 0 1.1rem;
+      padding: 0;
+    }
+
+    .org-info-banner li {
+      margin-bottom: 0.2rem;
+    }
+
+    /* Crédito discreto no canto inferior direito */
     .dev-credit {
       position: fixed;
       right: 18px;
@@ -1028,7 +1305,13 @@
       pointer-events: none;
       user-select: none;
     }
+
     @media (max-width: 900px) {
+      .header-status-cluster {
+        justify-content: center;
+        width: 100%;
+      }
+
       .dev-credit {
         position: static;
         text-align: center;

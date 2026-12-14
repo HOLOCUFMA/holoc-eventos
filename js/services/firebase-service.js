@@ -122,7 +122,11 @@ export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
     data: '',
     local: 'UFMA — São Luís, MA',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
-    inscricoesAbertas: true
+    inscricoesAbertas: true,
+    inscricaoInicio: '',
+    inscricaoFim: '',
+    vagasMaximas: 0,
+    totalInscritos: 0
   };
 
   const unsubInfo = onValue(
@@ -145,6 +149,42 @@ export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
   return () => {
     unsubInfo();
   };
+}
+
+/**
+ * Observa a contagem pública de inscritos (caso permitida nas regras do nó de status),
+ * sem expor dados sensíveis. Ignora silenciosamente se restrito.
+ */
+export function observarContagemPublicaInscritos(onCountChange) {
+  const statusRef = ref(db, FIREBASE_PATHS.participantesStatus);
+
+  const unsub = onValue(
+    statusRef,
+    (snapshot) => {
+      const total = snapshot.exists() ? Object.keys(snapshot.val() || {}).length : 0;
+      if (typeof onCountChange === 'function') {
+        onCountChange(total);
+      }
+    },
+    () => {
+      // Fallback silencioso quando apenas consulta individual por ID é habilitada nas regras
+    }
+  );
+
+  return () => {
+    unsub();
+  };
+}
+
+/**
+ * Sincroniza a contagem total de inscritos nos metadados públicos do evento
+ * quando uma sessão autenticada da equipe está ativa.
+ */
+export async function sincronizarContagemInscritosInfo(total) {
+  const count = Math.max(0, Math.floor(Number(total) || 0));
+  await update(ref(db, FIREBASE_PATHS.eventoInfo), {
+    totalInscritos: count
+  });
 }
 
 /**
@@ -461,18 +501,29 @@ export async function removerParticipante(id) {
 }
 
 /**
- * Atualiza os metadados e configurações do evento ativo
+ * Atualiza os metadados, prazos, vagas e configurações do evento ativo
  */
 export async function salvarEventoInfo(info) {
-  await update(ref(db, FIREBASE_PATHS.eventoInfo), {
+  const vagasMaximas = Math.max(0, parseInt(info.vagasMaximas, 10) || 0);
+
+  const payload = {
     nome: String(info.nome ?? '').trim(),
     descricao: String(info.descricao ?? '').trim(),
     data: String(info.data ?? '').trim(),
     local: String(info.local ?? '').trim(),
     bannerUrl: String(info.bannerUrl ?? '').trim() || CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: info.inscricoesAbertas !== false,
+    inscricaoInicio: String(info.inscricaoInicio ?? '').trim(),
+    inscricaoFim: String(info.inscricaoFim ?? '').trim(),
+    vagasMaximas,
     atualizadoEm: new Date().toISOString()
-  });
+  };
+
+  if (typeof info.totalInscritos === 'number' && !Number.isNaN(info.totalInscritos)) {
+    payload.totalInscritos = Math.max(0, Math.floor(info.totalInscritos));
+  }
+
+  await update(ref(db, FIREBASE_PATHS.eventoInfo), payload);
 }
 
 /**
