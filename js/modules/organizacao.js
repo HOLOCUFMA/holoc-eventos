@@ -26,6 +26,7 @@ let state = {
     local: '',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: true,
+    temCoffeeBreak: false,
     coffeeBreakLiberado: false,
     inscricaoInicio: '',
     inscricaoFim: '',
@@ -69,6 +70,24 @@ function updateBannerPreview(url) {
 }
 
 /**
+ * Exibe ou oculta o controle de liberação do Coffee Break conforme a chave principal do evento
+ */
+function sincronizarVisibilidadeCoffeeBreak() {
+  const temCoffeeCheckbox = document.getElementById('org-tem-coffee');
+  const coffeeLiberadoWrapper = document.getElementById('org-coffee-liberado-wrapper');
+  const coffeeLiberadoCheckbox = document.getElementById('org-coffee-liberado');
+
+  if (!temCoffeeCheckbox || !coffeeLiberadoWrapper) return;
+
+  const possuiCoffee = Boolean(temCoffeeCheckbox.checked);
+  coffeeLiberadoWrapper.classList.toggle('hidden', !possuiCoffee);
+
+  if (!possuiCoffee && coffeeLiberadoCheckbox) {
+    coffeeLiberadoCheckbox.checked = false;
+  }
+}
+
+/**
  * Sincroniza os dados atuais do evento ativo nos campos do painel Organização
  */
 export function updateOrganizacaoEventoInfo(info) {
@@ -86,6 +105,7 @@ export function updateOrganizacaoEventoInfo(info) {
   const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
+  const temCoffeeCheckbox = document.getElementById('org-tem-coffee');
   const coffeeLiberadoCheckbox = document.getElementById('org-coffee-liberado');
 
   if (nomeInput) nomeInput.value = state.eventoInfo.nome || '';
@@ -108,10 +128,16 @@ export function updateOrganizacaoEventoInfo(info) {
   if (abertasCheckbox) {
     abertasCheckbox.checked = state.eventoInfo.inscricoesAbertas !== false;
   }
+
+  const temCoffeeBreak = Boolean(state.eventoInfo.temCoffeeBreak);
+  if (temCoffeeCheckbox) {
+    temCoffeeCheckbox.checked = temCoffeeBreak;
+  }
   if (coffeeLiberadoCheckbox) {
-    coffeeLiberadoCheckbox.checked = Boolean(state.eventoInfo.coffeeBreakLiberado);
+    coffeeLiberadoCheckbox.checked = temCoffeeBreak && Boolean(state.eventoInfo.coffeeBreakLiberado);
   }
 
+  sincronizarVisibilidadeCoffeeBreak();
   updateBannerPreview(state.eventoInfo.bannerUrl);
 }
 
@@ -197,6 +223,7 @@ async function handleSalvarEventoSubmit(event) {
   const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
+  const temCoffeeCheckbox = document.getElementById('org-tem-coffee');
   const coffeeLiberadoCheckbox = document.getElementById('org-coffee-liberado');
   const saveBtn = document.getElementById('btn-salvar-evento');
 
@@ -223,6 +250,9 @@ async function handleSalvarEventoSubmit(event) {
   const vagasMaximas = Math.max(0, parseInt(vagasInput?.value || '0', 10) || 0);
   const bannerUrl =
     (bannerUrlInput?.value || '').trim() || CLOUDINARY_CONFIG.fallbackImage;
+  const temCoffeeBreak = temCoffeeCheckbox ? Boolean(temCoffeeCheckbox.checked) : false;
+  const coffeeBreakLiberado =
+    temCoffeeBreak && coffeeLiberadoCheckbox ? Boolean(coffeeLiberadoCheckbox.checked) : false;
 
   const payload = {
     nome,
@@ -235,7 +265,8 @@ async function handleSalvarEventoSubmit(event) {
     totalInscritos: state.participantes.length,
     bannerUrl,
     inscricoesAbertas: abertasCheckbox ? Boolean(abertasCheckbox.checked) : true,
-    coffeeBreakLiberado: coffeeLiberadoCheckbox ? Boolean(coffeeLiberadoCheckbox.checked) : false
+    temCoffeeBreak,
+    coffeeBreakLiberado
   };
 
   const originalHtml = saveBtn ? saveBtn.innerHTML : '';
@@ -463,6 +494,7 @@ export function initOrganizacaoModule({ showToast, openConfirmModal } = {}) {
   const bannerFileInput = document.getElementById('org-evento-banner-file');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const btnResetBanner = document.getElementById('btn-reset-banner');
+  const temCoffeeCheckbox = document.getElementById('org-tem-coffee');
   const formsFileInput = document.getElementById('org-forms-file');
   const btnExportarCsv = document.getElementById('btn-org-exportar-csv');
   const btnExportarJson = document.getElementById('btn-org-exportar-json');
@@ -493,6 +525,10 @@ export function initOrganizacaoModule({ showToast, openConfirmModal } = {}) {
       }
       updateBannerPreview(CLOUDINARY_CONFIG.fallbackImage);
     });
+  }
+
+  if (temCoffeeCheckbox) {
+    temCoffeeCheckbox.addEventListener('change', sincronizarVisibilidadeCoffeeBreak);
   }
 
   if (formsFileInput) {

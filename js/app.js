@@ -100,6 +100,23 @@ function atualizarIconesCadeado() {
 }
 
 /**
+ * Exibe ou oculta a aba pública Coffee Break conforme a configuração do evento ativo
+ */
+function atualizarVisibilidadeAbaCoffeeBreak(temCoffeeBreak) {
+  const habilitado = Boolean(temCoffeeBreak);
+  const coffeeTabBtn = document.querySelector('.nav-tab[data-tab="coffee-break"]');
+
+  if (coffeeTabBtn) {
+    coffeeTabBtn.classList.toggle('hidden', !habilitado);
+    coffeeTabBtn.style.display = habilitado ? '' : 'none';
+  }
+
+  if (!habilitado && appState.activeTab === 'coffee-break') {
+    ativarAbaVisual('inscricao');
+  }
+}
+
+/**
  * Exibe notificações flutuantes (Toast) no canto inferior da tela
  */
 export function showToast(message, type = 'info', durationMs = 4200) {
@@ -149,6 +166,11 @@ function ativarAbaVisual(tabName) {
  * Solicita navegação para uma aba, exigindo login unificado nas abas restritas
  */
 function navegarParaAba(tabName) {
+  if (tabName === 'coffee-break' && !appState.eventoInfo?.temCoffeeBreak) {
+    ativarAbaVisual('inscricao');
+    return;
+  }
+
   if (!PROTECTED_TABS.has(tabName) || appState.auth.authenticated) {
     ativarAbaVisual(tabName);
     return;
@@ -515,6 +537,7 @@ function bindGlobalUI() {
 function bootstrapApp() {
   bindGlobalUI();
   atualizarIconesCadeado();
+  atualizarVisibilidadeAbaCoffeeBreak(false);
 
   const requestAuth = (onAuthorized) => abrirModalAutenticacao(onAuthorized);
 
@@ -561,6 +584,7 @@ function bootstrapApp() {
     onInfoChange: (info) => {
       appState.eventoInfo = info;
       atualizarStatusConexao(true);
+      atualizarVisibilidadeAbaCoffeeBreak(info?.temCoffeeBreak);
       updateInscricaoEventoInfo(info);
       updateCoffeeBreakEventoInfo(info);
       updateInscritosEventoInfo(info);

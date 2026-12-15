@@ -34,7 +34,8 @@ const SVG_ICONS = Object.freeze({
 let state = {
   participantes: [],
   eventoInfo: {
-    nome: 'Evento HOLOC / UFMA'
+    nome: 'Evento HOLOC / UFMA',
+    temCoffeeBreak: false
   },
   termoBusca: '',
   filtroStatus: 'todos',
@@ -81,13 +82,37 @@ function notify(message, type = 'info') {
 }
 
 /**
- * Atualiza os metadados do evento (usado no nome do arquivo CSV exportado)
+ * Atualiza a visibilidade da opção de filtro do Coffee Break conforme a configuração do evento
+ */
+function sincronizarFiltroCoffeeBreak() {
+  const filterSelect = document.getElementById('inscritos-filter-status');
+  if (!filterSelect) return;
+
+  const coffeeOption = filterSelect.querySelector('option[value="coffee-retirado"]');
+  const temCoffee = Boolean(state.eventoInfo.temCoffeeBreak);
+
+  if (coffeeOption) {
+    coffeeOption.hidden = !temCoffee;
+    coffeeOption.disabled = !temCoffee;
+  }
+
+  if (!temCoffee && state.filtroStatus === 'coffee-retirado') {
+    state.filtroStatus = 'todos';
+    filterSelect.value = 'todos';
+  }
+}
+
+/**
+ * Atualiza os metadados do evento (nome para CSV e disponibilidade do Coffee Break)
  */
 export function updateInscritosEventoInfo(info) {
   state.eventoInfo = {
     ...state.eventoInfo,
-    ...(info || {})
+    ...(info || {}),
+    temCoffeeBreak: Boolean(info?.temCoffeeBreak)
   };
+  sincronizarFiltroCoffeeBreak();
+  renderTabelaInscritos();
 }
 
 /**
@@ -220,11 +245,11 @@ function renderTabelaInscritos() {
         : `<span class="status-pill status-ausente">${SVG_ICONS.clock}<span>Ausente</span></span>`;
 
       const sorteadoBadgeHtml = isSorteado
-        ? `<span class="badge badge-warning" style="margin-left:0.4rem;">${SVG_ICONS.award}<span>Sorteado</span></span>`
+        ? `<span class="badge badge-warning" style="margin-left:0.35rem;">${SVG_ICONS.award}<span>Sorteado</span></span>`
         : '';
 
       const coffeeBadgeHtml = isCoffeeRetirado
-        ? `<span class="badge badge-warning" style="margin-left:0.35rem;" title="Coffee Break já retirado">${SVG_ICONS.coffee}<span>Coffee${horaCoffee ? ` (${escapeHtml(horaCoffee)})` : ''}</span></span>`
+        ? `<span class="badge badge-success" style="margin-left:0.35rem;" title="Coffee Break retirado${horaCoffee ? ` às ${escapeHtml(horaCoffee)}` : ''}">${SVG_ICONS.coffee}<span>Coffee Retirado${horaCoffee ? ` (${escapeHtml(horaCoffee)})` : ''}</span></span>`
         : '';
 
       const btnLiberarCoffeeHtml = isCoffeeRetirado
@@ -249,10 +274,10 @@ function renderTabelaInscritos() {
             <div style="font-weight:600;color:var(--text-main);display:flex;align-items:center;flex-wrap:wrap;gap:0.25rem;">
               <span>${escapeHtml(p.nome)}</span>
               ${sorteadoBadgeHtml}
+              ${coffeeBadgeHtml}
             </div>
             <div style="margin-top:0.3rem;display:flex;align-items:center;flex-wrap:wrap;gap:0.25rem;">
               <span class="badge ${origemClass}">${origemLabel}</span>
-              ${coffeeBadgeHtml}
             </div>
           </td>
           <td data-label="E-mail">${escapeHtml(p.email || '—')}</td>
@@ -566,6 +591,7 @@ export function initInscritosModule({ showToast, requestLevel2Auth, openConfirmM
     });
   }
 
+  sincronizarFiltroCoffeeBreak();
   renderStats();
   renderTabelaInscritos();
 }

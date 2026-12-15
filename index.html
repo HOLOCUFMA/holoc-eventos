@@ -86,7 +86,7 @@
 
         <button
           type="button"
-          class="nav-tab"
+          class="nav-tab hidden"
           data-tab="coffee-break"
           role="tab"
           aria-selected="false"
@@ -849,7 +849,7 @@
                 <span class="org-step-pill">3</span>
                 <div>
                   <strong>Arte Oficial e Disponibilidade Manual</strong>
-                  <span>Banner de divulgação, chave de inscrição e liberação do Coffee Break</span>
+                  <span>Banner de divulgação, chave de inscrição e configuração do Coffee Break</span>
                 </div>
               </div>
 
@@ -922,14 +922,30 @@
 
               <div class="form-group" style="margin-bottom:0;">
                 <label class="checkbox-label" style="align-items:flex-start;">
-                  <input type="checkbox" id="org-coffee-liberado" style="margin-top:0.2rem;">
+                  <input type="checkbox" id="org-tem-coffee" style="margin-top:0.2rem;">
                   <span>
-                    <strong>Liberar retirada do Coffee Break</strong><br>
+                    <strong>Este evento possui Coffee Break</strong><br>
                     <small style="color:var(--text-muted);font-weight:400;">
-                      Ative esta opção no momento do intervalo para permitir que os participantes com presença confirmada validem o passe único.
+                      Habilita a aba pública do Passe Digital de Coffee Break para os participantes deste evento. Desmarque se não houver lanche.
                     </small>
                   </span>
                 </label>
+
+                <div
+                  id="org-coffee-liberado-wrapper"
+                  class="hidden"
+                  style="margin-top:0.75rem;margin-left:1.5rem;padding:0.75rem 0.9rem;border-radius:8px;background:rgba(20, 184, 166, 0.06);border:1px solid rgba(20, 184, 166, 0.25);"
+                >
+                  <label class="checkbox-label" style="align-items:flex-start;">
+                    <input type="checkbox" id="org-coffee-liberado" style="margin-top:0.2rem;">
+                    <span>
+                      <strong>Liberar retirada do Coffee Break agora</strong><br>
+                      <small style="color:var(--text-muted);font-weight:400;">
+                        Ative esta chave no momento do intervalo para permitir que os participantes com presença confirmada validem o passe único.
+                      </small>
+                    </span>
+                  </label>
+                </div>
               </div>
             </div>
 

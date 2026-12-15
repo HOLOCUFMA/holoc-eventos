@@ -123,6 +123,7 @@ export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
     local: 'UFMA — São Luís, MA',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: true,
+    temCoffeeBreak: false,
     coffeeBreakLiberado: false,
     inscricaoInicio: '',
     inscricaoFim: '',
@@ -133,11 +134,18 @@ export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
   const unsubInfo = onValue(
     infoRef,
     (snapshot) => {
-      const dados = snapshot.exists() ? snapshot.val() : {};
+      const dados = snapshot.exists() ? snapshot.val() || {} : {};
+      const temCoffeeBreak =
+        typeof dados.temCoffeeBreak === 'boolean'
+          ? dados.temCoffeeBreak
+          : Boolean(dados.coffeeBreakLiberado);
+
       if (typeof onInfoChange === 'function') {
         onInfoChange({
           ...infoPadrao,
-          ...(dados || {})
+          ...dados,
+          temCoffeeBreak,
+          coffeeBreakLiberado: temCoffeeBreak && Boolean(dados.coffeeBreakLiberado)
         });
       }
     },
@@ -592,6 +600,7 @@ export async function removerParticipante(id) {
  */
 export async function salvarEventoInfo(info) {
   const vagasMaximas = Math.max(0, parseInt(info.vagasMaximas, 10) || 0);
+  const temCoffeeBreak = Boolean(info.temCoffeeBreak);
 
   const payload = {
     nome: String(info.nome ?? '').trim(),
@@ -600,7 +609,8 @@ export async function salvarEventoInfo(info) {
     local: String(info.local ?? '').trim(),
     bannerUrl: String(info.bannerUrl ?? '').trim() || CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: info.inscricoesAbertas !== false,
-    coffeeBreakLiberado: Boolean(info.coffeeBreakLiberado),
+    temCoffeeBreak,
+    coffeeBreakLiberado: temCoffeeBreak && Boolean(info.coffeeBreakLiberado),
     inscricaoInicio: String(info.inscricaoInicio ?? '').trim(),
     inscricaoFim: String(info.inscricaoFim ?? '').trim(),
     vagasMaximas,
