@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Módulo de Credenciamento, Lista de Inscritos e Check-in (Nível 1)
- * Arquivo: js/modules/inscritos.js (6 de 11)
+ * Arquivo: js/modules/inscritos.js
  * ==========================================================================
  */
 
@@ -98,9 +98,12 @@ export function updateInscritosParticipantes(participantes) {
 
 /**
  * Atualiza os 4 cartões de indicadores no topo da aba Inscritos
+ * e a barra proporcional Site vs Portaria em "Total de Inscritos"
  */
 function renderStats() {
   const total = state.participantes.length;
+  const portariaCount = state.participantes.filter((p) => p.origem === 'portaria').length;
+  const siteCount = total - portariaCount;
   const presentes = state.participantes.filter((p) => Boolean(p.presente)).length;
   const ausentes = total - presentes;
   const sorteados = state.participantes.filter((p) => Boolean(p.sorteado)).length;
@@ -110,14 +113,28 @@ function renderStats() {
   const ausentesEl = document.getElementById('stat-total-ausentes');
   const sorteadosEl = document.getElementById('stat-total-sorteados');
 
+  const countSiteEl = document.getElementById('stat-count-site');
+  const countPortariaEl = document.getElementById('stat-count-portaria');
+  const barSiteEl = document.getElementById('stat-bar-site');
+  const barPortariaEl = document.getElementById('stat-bar-portaria');
+
   if (totalEl) totalEl.textContent = String(total);
   if (presentesEl) presentesEl.textContent = String(presentes);
   if (ausentesEl) ausentesEl.textContent = String(ausentes);
   if (sorteadosEl) sorteadosEl.textContent = String(sorteados);
+
+  if (countSiteEl) countSiteEl.textContent = String(siteCount);
+  if (countPortariaEl) countPortariaEl.textContent = String(portariaCount);
+
+  const pctSite = total > 0 ? (siteCount / total) * 100 : 0;
+  const pctPortaria = total > 0 ? (portariaCount / total) * 100 : 0;
+
+  if (barSiteEl) barSiteEl.style.width = `${pctSite.toFixed(1)}%`;
+  if (barPortariaEl) barPortariaEl.style.width = `${pctPortaria.toFixed(1)}%`;
 }
 
 /**
- * Aplica filtro de status e busca textual sobre a lista de participantes
+ * Aplica filtro de status/origem e busca textual sobre a lista de participantes
  */
 function getParticipantesFiltrados() {
   const buscaNorm = normalizarTextoBusca(state.termoBusca);
@@ -129,7 +146,8 @@ function getParticipantesFiltrados() {
       if (state.filtroStatus === 'ausentes' && p.presente) return false;
       if (state.filtroStatus === 'sorteados' && !p.sorteado) return false;
       if (state.filtroStatus === 'forms' && p.origem !== 'forms') return false;
-      if (state.filtroStatus === 'site' && p.origem === 'forms') return false;
+      if (state.filtroStatus === 'portaria' && p.origem !== 'portaria') return false;
+      if (state.filtroStatus === 'site' && (p.origem === 'forms' || p.origem === 'portaria')) return false;
 
       if (!buscaNorm && !buscaDigitos) return true;
 
@@ -178,8 +196,17 @@ function renderTabelaInscritos() {
     .map((p) => {
       const isPresente = Boolean(p.presente);
       const isSorteado = Boolean(p.sorteado);
-      const origemLabel = p.origem === 'forms' ? 'Google Forms' : 'Credenciamento';
-      const origemClass = p.origem === 'forms' ? 'badge-info' : 'badge-primary';
+
+      let origemLabel = 'Site';
+      let origemClass = 'badge-primary';
+      if (p.origem === 'forms') {
+        origemLabel = 'Google Forms';
+        origemClass = 'badge-info';
+      } else if (p.origem === 'portaria') {
+        origemLabel = 'Portaria';
+        origemClass = 'badge-warning';
+      }
+
       const horaCheckin = isPresente ? formatarHoraCheckin(p.checkinEm) : '';
 
       const statusHtml = isPresente
@@ -302,7 +329,7 @@ async function handleRemoverParticipante(id) {
 }
 
 /**
- * Abre/fecha o modal de cadastro rápido pela equipe de credenciamento
+ * Abre/fecha o modal de cadastro rápido pela equipe de credenciamento (Portaria)
  */
 function toggleModalCadastroRapido(abrir) {
   const modal = document.getElementById('modal-cadastro-rapido');
@@ -325,7 +352,7 @@ function toggleModalCadastroRapido(abrir) {
 }
 
 /**
- * Salva cadastro rápido feito pela mesa de credenciamento
+ * Salva cadastro rápido feito pela mesa de credenciamento (Portaria)
  */
 async function handleCadastroRapidoSubmit(event) {
   event.preventDefault();
@@ -369,7 +396,7 @@ async function handleCadastroRapidoSubmit(event) {
       nome: nomeFormatado,
       email: emailNorm,
       documento: docNorm,
-      origem: 'site',
+      origem: 'portaria',
       presente: marcarPresente
     });
 
@@ -386,8 +413,8 @@ async function handleCadastroRapidoSubmit(event) {
 
     notify(
       marcarPresente
-        ? 'Participante cadastrado com presença confirmada!'
-        : 'Participante cadastrado com sucesso!',
+        ? 'Participante cadastrado na portaria com presença confirmada!'
+        : 'Participante cadastrado na portaria com sucesso!',
       'success'
     );
     toggleModalCadastroRapido(false);

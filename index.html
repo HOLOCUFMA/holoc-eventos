@@ -340,6 +340,20 @@
         <div class="stat-card">
           <div class="stat-label">Total de Inscritos</div>
           <div id="stat-total-inscritos" class="stat-value">0</div>
+          <div class="stat-split-wrapper" title="Proporção entre inscrições pelo site/prévio e cadastros na portaria">
+            <div class="stat-split-bar" role="img" aria-label="Proporção entre inscritos pelo Site e Portaria">
+              <span id="stat-bar-site" class="stat-split-segment stat-split-site" style="width: 0%;"></span>
+              <span id="stat-bar-portaria" class="stat-split-segment stat-split-portaria" style="width: 0%;"></span>
+            </div>
+            <div class="stat-split-legend">
+              <span class="stat-legend-item">
+                <i class="stat-dot stat-dot-site" aria-hidden="true"></i>Site: <strong id="stat-count-site">0</strong>
+              </span>
+              <span class="stat-legend-item">
+                <i class="stat-dot stat-dot-portaria" aria-hidden="true"></i>Portaria: <strong id="stat-count-portaria">0</strong>
+              </span>
+            </div>
+          </div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Presentes (Check-in)</div>
@@ -369,8 +383,9 @@
             <option value="presentes">Apenas presentes</option>
             <option value="ausentes">Aguardando check-in</option>
             <option value="sorteados">Já sorteados</option>
+            <option value="site">Inscritos pelo Site</option>
+            <option value="portaria">Cadastrados na Portaria</option>
             <option value="forms">Importados (Google Forms)</option>
-            <option value="site">Cadastrados no Credenciamento</option>
           </select>
         </div>
 
@@ -480,6 +495,20 @@
             <label class="checkbox-label">
               <input type="checkbox" id="sorteio-excluir-sorteados" checked>
               <span>Excluir participantes já sorteados anteriormente</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="sorteio-incluir-site" checked>
+              <span>Incluir inscritos pelo Site / Prévio</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="sorteio-incluir-portaria" checked>
+              <span>Incluir inscritos na Portaria</span>
             </label>
           </div>
 
@@ -1031,7 +1060,7 @@
   <div id="modal-cadastro-rapido" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rapido-title">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="modal-rapido-title">Novo Cadastro na Mesa</h3>
+        <h3 id="modal-rapido-title">Novo Cadastro na Mesa (Portaria)</h3>
         <button type="button" id="btn-fechar-cadastro-rapido" class="btn btn-secondary btn-sm" aria-label="Fechar">
           <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1223,6 +1252,71 @@
       letter-spacing: 0.05em;
       color: var(--text-muted, #94a3b8);
       margin-top: 1px;
+    }
+
+    /* Barra proporcional Site vs Portaria dentro do cartão Total de Inscritos */
+    .stat-split-wrapper {
+      margin-top: 0.6rem;
+    }
+
+    .stat-split-bar {
+      display: flex;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .stat-split-segment {
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+
+    .stat-split-site {
+      background: var(--primary, #14b8a6);
+    }
+
+    .stat-split-portaria {
+      background: var(--accent, #f59e0b);
+    }
+
+    .stat-split-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-top: 0.38rem;
+      font-size: 0.72rem;
+      color: var(--text-secondary, #cbd5e1);
+      flex-wrap: wrap;
+    }
+
+    .stat-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .stat-legend-item strong {
+      color: var(--text-main, #f8fafc);
+      font-weight: 700;
+    }
+
+    .stat-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .stat-dot-site {
+      background: var(--primary, #14b8a6);
+    }
+
+    .stat-dot-portaria {
+      background: var(--accent, #f59e0b);
     }
 
     /* Blocos organizados na aba Organização */

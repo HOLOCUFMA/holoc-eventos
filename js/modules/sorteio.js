@@ -1,7 +1,7 @@
 /**
  * ==========================================================================
  * HOLOC Eventos — Módulo de Sorteio Criptográfico e Auditoria SHA-256 (Nível 1)
- * Arquivo: js/modules/sorteio.js (8 de 11)
+ * Arquivo: js/modules/sorteio.js
  * ==========================================================================
  */
 
@@ -74,6 +74,15 @@ function formatarDataHoraBR(isoString) {
   }
 }
 
+function formatarCriterioOrigem(registro) {
+  const incSite = registro?.incluirSite !== false;
+  const incPortaria = registro?.incluirPortaria !== false;
+  if (incSite && incPortaria) return 'Site + Portaria';
+  if (incSite) return 'Apenas Site / Prévio';
+  if (incPortaria) return 'Apenas Portaria';
+  return 'Nenhuma origem';
+}
+
 function notify(message, type = 'info') {
   if (typeof state.showToast === 'function') {
     state.showToast(message, type);
@@ -137,14 +146,23 @@ export function updateSorteioDados({ participantes, sorteios } = {}) {
 function getParticipantesElegiveis() {
   const apenasPresentesCheck = document.getElementById('sorteio-apenas-presentes');
   const excluirSorteadosCheck = document.getElementById('sorteio-excluir-sorteados');
+  const incluirSiteCheck = document.getElementById('sorteio-incluir-site');
+  const incluirPortariaCheck = document.getElementById('sorteio-incluir-portaria');
 
   const apenasPresentes = apenasPresentesCheck ? apenasPresentesCheck.checked : true;
   const excluirSorteados = excluirSorteadosCheck ? excluirSorteadosCheck.checked : true;
+  const incluirSite = incluirSiteCheck ? incluirSiteCheck.checked : true;
+  const incluirPortaria = incluirPortariaCheck ? incluirPortariaCheck.checked : true;
 
   return state.participantes
     .filter((p) => {
       if (apenasPresentes && !p.presente) return false;
       if (excluirSorteados && p.sorteado) return false;
+
+      const isPortaria = p.origem === 'portaria';
+      if (isPortaria && !incluirPortaria) return false;
+      if (!isPortaria && !incluirSite) return false;
+
       return true;
     })
     .sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
@@ -216,6 +234,7 @@ function renderResultadoSorteio(registro) {
 
   const docMascarado = formatarDocumentoExibicao(registro.vencedorDocumento, true);
   const premioTexto = registro.premio ? `Prêmio: ${registro.premio}` : 'Sorteio Oficial HOLOC';
+  const origemTexto = formatarCriterioOrigem(registro);
 
   stageEl.innerHTML = `
     <span class="winner-badge">${SVG_ICONS.award}<span>${escapeHtml(premioTexto)}</span></span>
@@ -270,6 +289,7 @@ function renderResultadoSorteio(registro) {
       <p>
         <strong>Critério:</strong>
         ${registro.apenasPresentes ? 'Apenas presentes' : 'Todos os inscritos'} |
+        ${escapeHtml(origemTexto)} |
         ${registro.excluirSorteados ? 'Excluindo já sorteados' : 'Incluindo já sorteados'} |
         <strong>Índice CSPRNG:</strong> #${registro.indiceSorteado + 1} de ${registro.totalElegiveis}
       </p>
@@ -319,11 +339,15 @@ async function handleRealizarSorteio() {
   const premioInput = document.getElementById('sorteio-premio');
   const apenasPresentesCheck = document.getElementById('sorteio-apenas-presentes');
   const excluirSorteadosCheck = document.getElementById('sorteio-excluir-sorteados');
+  const incluirSiteCheck = document.getElementById('sorteio-incluir-site');
+  const incluirPortariaCheck = document.getElementById('sorteio-incluir-portaria');
   const btnSortear = document.getElementById('btn-realizar-sorteio');
 
   const premio = (premioInput?.value || '').trim();
   const apenasPresentes = apenasPresentesCheck ? apenasPresentesCheck.checked : true;
   const excluirSorteados = excluirSorteadosCheck ? excluirSorteadosCheck.checked : true;
+  const incluirSite = incluirSiteCheck ? incluirSiteCheck.checked : true;
+  const incluirPortaria = incluirPortariaCheck ? incluirPortariaCheck.checked : true;
 
   state.isRolling = true;
   if (btnSortear) {
@@ -351,7 +375,11 @@ async function handleRealizarSorteio() {
     await animarRoletaVisual(elegiveis, 2400);
 
     // 4. Persiste o resultado no Firebase e marca o participante como sorteado
-    const registroSalvo = await registrarSorteio(registroAuditoria);
+    const registroSalvo = await registrarSorteio({
+      ...registroAuditoria,
+      incluirSite,
+      incluirPortaria
+    });
     await marcarParticipanteSorteado(vencedor.id, true);
 
     state.ultimoRegistroAuditoria = registroSalvo;
@@ -405,6 +433,7 @@ function renderHistoricoSorteios() {
       const numeroOrdem = ordenados.length - idx;
       const tituloPremio = item.premio ? ` — ${item.premio}` : '';
       const docMask = formatarDocumentoExibicao(item.vencedorDocumento, true);
+      const origemTexto = formatarCriterioOrigem(item);
 
       return `
         <div class="history-item">
@@ -419,7 +448,8 @@ function renderHistoricoSorteios() {
           <div class="history-item-meta" style="margin-bottom:0.45rem;">
             Doc: ${escapeHtml(docMask)} •
             Aptos: ${item.totalElegiveis} •
-            ${item.apenasPresentes ? 'Apenas presentes' : 'Todos inscritos'}
+            ${item.apenasPresentes ? 'Apenas presentes' : 'Todos inscritos'} •
+            ${escapeHtml(origemTexto)}
           </div>
           <div class="hash-box" style="margin-bottom:0.65rem;">
             <strong>SHA-256:</strong> ${escapeHtml(item.sha256)}
@@ -509,6 +539,8 @@ export function initSorteioModule({ showToast, requestLevel2Auth, openConfirmMod
 
   const apenasPresentesCheck = document.getElementById('sorteio-apenas-presentes');
   const excluirSorteadosCheck = document.getElementById('sorteio-excluir-sorteados');
+  const incluirSiteCheck = document.getElementById('sorteio-incluir-site');
+  const incluirPortariaCheck = document.getElementById('sorteio-incluir-portaria');
   const btnRealizarSorteio = document.getElementById('btn-realizar-sorteio');
   const btnToggleProjection = document.getElementById('btn-toggle-projection');
   const btnResetarSorteados = document.getElementById('btn-resetar-sorteados');
@@ -520,6 +552,14 @@ export function initSorteioModule({ showToast, requestLevel2Auth, openConfirmMod
 
   if (excluirSorteadosCheck) {
     excluirSorteadosCheck.addEventListener('change', atualizarContadorElegiveis);
+  }
+
+  if (incluirSiteCheck) {
+    incluirSiteCheck.addEventListener('change', atualizarContadorElegiveis);
+  }
+
+  if (incluirPortariaCheck) {
+    incluirPortariaCheck.addEventListener('change', atualizarContadorElegiveis);
   }
 
   if (btnRealizarSorteio) {

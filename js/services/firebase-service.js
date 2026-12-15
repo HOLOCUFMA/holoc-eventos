@@ -283,6 +283,8 @@ export async function cadastrarParticipante({
   const emailChave = normalizarEmailChave(email);
   const emailIdxKey = codificarChaveEmail(emailChave);
   const docChave = normalizarDocumentoChave(documento);
+  const origensValidas = new Set(['site', 'portaria', 'forms']);
+  const origemNormalizada = origensValidas.has(origem) ? origem : 'site';
 
   // Verifica duplicidade via índices sem baixar a lista completa
   let idExistente = null;
@@ -324,7 +326,7 @@ export async function cadastrarParticipante({
     nome: String(nome ?? '').trim(),
     email: emailChave,
     documento: docChave,
-    origem: origem === 'forms' ? 'forms' : 'site',
+    origem: origemNormalizada,
     presente: Boolean(presente),
     checkinEm: presente ? agoraIso : null,
     sorteado: false,
