@@ -20,6 +20,10 @@ import {
   updateInscricaoContagemPublica
 } from './modules/inscricao.js';
 import {
+  initCoffeeBreakModule,
+  updateCoffeeBreakEventoInfo
+} from './modules/coffee-break.js';
+import {
   initInscritosModule,
   updateInscritosEventoInfo,
   updateInscritosParticipantes
@@ -514,8 +518,13 @@ function bootstrapApp() {
 
   const requestAuth = (onAuthorized) => abrirModalAutenticacao(onAuthorized);
 
-  // Inicializa os 4 módulos funcionais
+  // Inicializa os módulos funcionais
   initInscricaoModule({ showToast });
+
+  initCoffeeBreakModule({
+    showToast,
+    openConfirmModal
+  });
 
   initInscritosModule({
     showToast,
@@ -553,6 +562,7 @@ function bootstrapApp() {
       appState.eventoInfo = info;
       atualizarStatusConexao(true);
       updateInscricaoEventoInfo(info);
+      updateCoffeeBreakEventoInfo(info);
       updateInscritosEventoInfo(info);
       updateSorteioEventoInfo(info);
       updateOrganizacaoEventoInfo(info);

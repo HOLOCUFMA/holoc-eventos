@@ -8,7 +8,8 @@
 import {
   cadastrarParticipante,
   alternarPresencaParticipante,
-  removerParticipante
+  removerParticipante,
+  liberarTicketCoffeeBreak
 } from '../services/firebase-service.js';
 import {
   formatarNomeProprio,
@@ -25,7 +26,9 @@ const SVG_ICONS = Object.freeze({
   clock:
     '<svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>',
   award:
-    '<svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>'
+    '<svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="7"></circle><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline></svg>',
+  coffee:
+    '<svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>'
 });
 
 let state = {
@@ -57,7 +60,7 @@ function normalizarTextoBusca(texto) {
     .trim();
 }
 
-function formatarHoraCheckin(isoString) {
+function formatarHoraEvento(isoString) {
   if (!isoString) return '';
   try {
     const data = new Date(isoString);
@@ -145,6 +148,7 @@ function getParticipantesFiltrados() {
       if (state.filtroStatus === 'presentes' && !p.presente) return false;
       if (state.filtroStatus === 'ausentes' && p.presente) return false;
       if (state.filtroStatus === 'sorteados' && !p.sorteado) return false;
+      if (state.filtroStatus === 'coffee-retirado' && !p.coffeeRetirado) return false;
       if (state.filtroStatus === 'forms' && p.origem !== 'forms') return false;
       if (state.filtroStatus === 'portaria' && p.origem !== 'portaria') return false;
       if (state.filtroStatus === 'site' && (p.origem === 'forms' || p.origem === 'portaria')) return false;
@@ -196,6 +200,7 @@ function renderTabelaInscritos() {
     .map((p) => {
       const isPresente = Boolean(p.presente);
       const isSorteado = Boolean(p.sorteado);
+      const isCoffeeRetirado = Boolean(p.coffeeRetirado);
 
       let origemLabel = 'Site';
       let origemClass = 'badge-primary';
@@ -207,7 +212,8 @@ function renderTabelaInscritos() {
         origemClass = 'badge-warning';
       }
 
-      const horaCheckin = isPresente ? formatarHoraCheckin(p.checkinEm) : '';
+      const horaCheckin = isPresente ? formatarHoraEvento(p.checkinEm) : '';
+      const horaCoffee = isCoffeeRetirado ? formatarHoraEvento(p.coffeeRetiradoEm) : '';
 
       const statusHtml = isPresente
         ? `<span class="status-pill status-presente">${SVG_ICONS.checkCircle}<span>Presente${horaCheckin ? ` (${escapeHtml(horaCheckin)})` : ''}</span></span>`
@@ -215,6 +221,23 @@ function renderTabelaInscritos() {
 
       const sorteadoBadgeHtml = isSorteado
         ? `<span class="badge badge-warning" style="margin-left:0.4rem;">${SVG_ICONS.award}<span>Sorteado</span></span>`
+        : '';
+
+      const coffeeBadgeHtml = isCoffeeRetirado
+        ? `<span class="badge badge-warning" style="margin-left:0.35rem;" title="Coffee Break já retirado">${SVG_ICONS.coffee}<span>Coffee${horaCoffee ? ` (${escapeHtml(horaCoffee)})` : ''}</span></span>`
+        : '';
+
+      const btnLiberarCoffeeHtml = isCoffeeRetirado
+        ? `<button
+            type="button"
+            class="btn btn-sm btn-outline"
+            data-action="liberar-coffee"
+            data-id="${escapeHtml(p.id)}"
+            title="Reativar ticket do Coffee Break caso tenha sido confirmado por engano"
+            style="color:var(--accent);border-color:rgba(245, 158, 11, 0.4);background:rgba(245, 158, 11, 0.08);"
+          >
+            Liberar Ticket
+          </button>`
         : '';
 
       const btnCheckinClass = isPresente ? 'btn-secondary' : 'btn-success';
@@ -227,8 +250,9 @@ function renderTabelaInscritos() {
               <span>${escapeHtml(p.nome)}</span>
               ${sorteadoBadgeHtml}
             </div>
-            <div style="margin-top:0.3rem;">
+            <div style="margin-top:0.3rem;display:flex;align-items:center;flex-wrap:wrap;gap:0.25rem;">
               <span class="badge ${origemClass}">${origemLabel}</span>
+              ${coffeeBadgeHtml}
             </div>
           </td>
           <td data-label="E-mail">${escapeHtml(p.email || '—')}</td>
@@ -245,6 +269,7 @@ function renderTabelaInscritos() {
               >
                 ${btnCheckinText}
               </button>
+              ${btnLiberarCoffeeHtml}
               <button
                 type="button"
                 class="btn btn-sm btn-outline"
@@ -287,6 +312,44 @@ async function handleTogglePresenca(buttonEl) {
     notify('Erro ao atualizar presença. Tente novamente.', 'error');
     buttonEl.disabled = false;
     buttonEl.textContent = atualmentePresente ? 'Desfazer' : 'Confirmar Presença';
+  }
+}
+
+/**
+ * Libera novamente o passe de Coffee Break caso o participante tenha confirmado por engano
+ */
+async function handleLiberarCoffee(id) {
+  const participante = state.participantes.find((p) => p.id === id);
+  if (!participante) return;
+
+  const executarLiberacao = async () => {
+    try {
+      await liberarTicketCoffeeBreak(id);
+      notify(`Passe do Coffee Break de "${participante.nome}" liberado novamente!`, 'success');
+    } catch (error) {
+      console.error('[HOLOC Eventos] Erro ao liberar ticket de Coffee Break:', error);
+      notify('Não foi possível liberar o ticket.', 'error');
+    }
+  };
+
+  const solicitarConfirmacao = () => {
+    if (typeof state.openConfirmModal === 'function') {
+      state.openConfirmModal({
+        title: 'Liberar Ticket de Coffee Break',
+        message: `Deseja reativar o passe de Coffee Break para "${participante.nome}"? Use esta opção apenas se a retirada anterior foi confirmada por engano.`,
+        confirmText: 'Sim, Liberar Ticket',
+        danger: false,
+        onConfirm: executarLiberacao
+      });
+    } else if (window.confirm(`Deseja liberar novamente o ticket de Coffee Break de "${participante.nome}"?`)) {
+      executarLiberacao();
+    }
+  };
+
+  if (typeof state.requestLevel2Auth === 'function') {
+    state.requestLevel2Auth(solicitarConfirmacao);
+  } else {
+    solicitarConfirmacao();
   }
 }
 
@@ -468,6 +531,8 @@ export function initInscritosModule({ showToast, requestLevel2Auth, openConfirmM
       const action = btn.dataset.action;
       if (action === 'toggle-presenca') {
         handleTogglePresenca(btn);
+      } else if (action === 'liberar-coffee') {
+        handleLiberarCoffee(btn.dataset.id);
       } else if (action === 'remover-participante') {
         handleRemoverParticipante(btn.dataset.id);
       }

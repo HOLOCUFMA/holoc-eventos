@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/coffee-break.css">
 </head>
 <body>
   <!-- =====================================================================
@@ -86,6 +87,23 @@
         <button
           type="button"
           class="nav-tab"
+          data-tab="coffee-break"
+          role="tab"
+          aria-selected="false"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+            <line x1="6" y1="1" x2="6" y2="4"></line>
+            <line x1="10" y1="1" x2="10" y2="4"></line>
+            <line x1="14" y1="1" x2="14" y2="4"></line>
+          </svg>
+          <span>Coffee Break</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab"
           data-tab="inscritos"
           role="tab"
           aria-selected="false"
@@ -149,7 +167,7 @@
   </header>
 
   <!-- =====================================================================
-       Conteúdo Principal (4 Abas)
+       Conteúdo Principal (5 Abas)
        ===================================================================== -->
   <main class="app-container">
     <!-- ===================================================================
@@ -333,7 +351,56 @@
     </section>
 
     <!-- ===================================================================
-         ABA 2: INSCRITOS & CHECK-IN (Acesso Restrito)
+         ABA 2: COFFEE BREAK — PASSE DIGITAL (Pública)
+         =================================================================== -->
+    <section id="tab-coffee-break" class="tab-panel" role="tabpanel">
+      <div class="card card-accent-teal">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                <line x1="6" y1="1" x2="6" y2="4"></line>
+                <line x1="10" y1="1" x2="10" y2="4"></line>
+                <line x1="14" y1="1" x2="14" y2="4"></line>
+              </svg>
+              <span>Passe Digital — Coffee Break</span>
+            </h3>
+            <p class="card-subtitle">
+              Consulte sua liberação e valide sua retirada única durante o intervalo do evento.
+            </p>
+          </div>
+        </div>
+
+        <form id="form-coffee-break" class="consulta-form" novalidate>
+          <input
+            type="text"
+            id="cb-documento-input"
+            class="form-control"
+            placeholder="Digite seu CPF ou número de matrícula..."
+            aria-label="CPF ou matrícula para consultar passe do Coffee Break"
+            required
+          >
+          <button type="submit" id="btn-cb-consultar" class="btn btn-primary">
+            <svg class="icon-svg icon-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span>Verificar Passe</span>
+          </button>
+        </form>
+
+        <span class="form-help" style="display:block;margin-top:0.55rem;">
+          Atenção: utilize exatamente o mesmo CPF ou número de matrícula informado no momento da sua inscrição.
+        </span>
+
+        <div id="cb-ticket-wrapper" class="cb-ticket-wrapper hidden" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 3: INSCRITOS & CHECK-IN (Acesso Restrito)
          =================================================================== -->
     <section id="tab-inscritos" class="tab-panel" role="tabpanel">
       <div class="stats-grid">
@@ -382,6 +449,7 @@
             <option value="todos">Todos os inscritos</option>
             <option value="presentes">Apenas presentes</option>
             <option value="ausentes">Aguardando check-in</option>
+            <option value="coffee-retirado">Coffee Break retirado</option>
             <option value="sorteados">Já sorteados</option>
             <option value="site">Inscritos pelo Site</option>
             <option value="portaria">Cadastrados na Portaria</option>
@@ -446,7 +514,7 @@
     </section>
 
     <!-- ===================================================================
-         ABA 3: SORTEIO AUDITÁVEL (Acesso Restrito)
+         ABA 4: SORTEIO AUDITÁVEL (Acesso Restrito)
          =================================================================== -->
     <section id="tab-sorteio" class="tab-panel" role="tabpanel">
       <div class="sorteio-grid">
@@ -613,7 +681,7 @@
     </section>
 
     <!-- ===================================================================
-         ABA 4: ORGANIZAÇÃO & IMPORTAÇÃO (Acesso Restrito)
+         ABA 5: ORGANIZAÇÃO & IMPORTAÇÃO (Acesso Restrito)
          =================================================================== -->
     <section id="tab-organizacao" class="tab-panel" role="tabpanel">
       <div id="org-admin-session-bar" class="toolbar-card hidden" style="border-color:var(--primary-border);">
@@ -781,7 +849,7 @@
                 <span class="org-step-pill">3</span>
                 <div>
                   <strong>Arte Oficial e Disponibilidade Manual</strong>
-                  <span>Banner de divulgação e chave geral de abertura</span>
+                  <span>Banner de divulgação, chave de inscrição e liberação do Coffee Break</span>
                 </div>
               </div>
 
@@ -840,13 +908,25 @@
                 </div>
               </div>
 
-              <div class="form-group" style="margin-bottom:0;">
+              <div class="form-group">
                 <label class="checkbox-label" style="align-items:flex-start;">
                   <input type="checkbox" id="org-evento-abertas" checked style="margin-top:0.2rem;">
                   <span>
                     <strong>Inscrições públicas habilitadas (chave geral)</strong><br>
                     <small style="color:var(--text-muted);font-weight:400;">
                       Se você desmarcar esta opção, o formulário fecha imediatamente mesmo que ainda esteja dentro do prazo ou com vagas disponíveis.
+                    </small>
+                  </span>
+                </label>
+              </div>
+
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="checkbox-label" style="align-items:flex-start;">
+                  <input type="checkbox" id="org-coffee-liberado" style="margin-top:0.2rem;">
+                  <span>
+                    <strong>Liberar retirada do Coffee Break</strong><br>
+                    <small style="color:var(--text-muted);font-weight:400;">
+                      Ative esta opção no momento do intervalo para permitir que os participantes com presença confirmada validem o passe único.
                     </small>
                   </span>
                 </label>

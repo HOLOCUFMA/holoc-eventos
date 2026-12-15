@@ -123,6 +123,7 @@ export function observarEventoInfoPublico({ onInfoChange, onError } = {}) {
     local: 'UFMA — São Luís, MA',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: true,
+    coffeeBreakLiberado: false,
     inscricaoInicio: '',
     inscricaoFim: '',
     vagasMaximas: 0,
@@ -188,8 +189,8 @@ export async function sincronizarContagemInscritosInfo(total) {
 }
 
 /**
- * Escuta em tempo real os dados restritos (lista completa de participantes e sorteios).
- * Deve ser chamado apenas após login confirmado no Firebase Authentication.
+ * Escuta em tempo real os dados restritos (lista completa de participantes, status de retirada
+ * do Coffee Break e sorteios). Deve ser chamado apenas após login confirmado.
  */
 export function observarDadosRestritos({
   onParticipantesChange,
@@ -197,18 +198,57 @@ export function observarDadosRestritos({
   onError
 } = {}) {
   const participantesRef = ref(db, FIREBASE_PATHS.participantes);
+  const statusRef = ref(db, FIREBASE_PATHS.participantesStatus);
   const sorteiosRef = ref(db, FIREBASE_PATHS.sorteios);
+
+  let listaBase = [];
+  let mapaStatus = {};
+  let carregouBase = false;
+
+  const emitirParticipantesMesclados = () => {
+    if (!carregouBase || typeof onParticipantesChange !== 'function') return;
+
+    const mesclados = listaBase.map((p) => {
+      const st = mapaStatus[p.id] || {};
+      const coffeeRetirado =
+        typeof st.coffeeRetirado === 'boolean'
+          ? st.coffeeRetirado
+          : Boolean(p.coffeeRetirado);
+      const coffeeRetiradoEm = coffeeRetirado
+        ? st.coffeeRetiradoEm || p.coffeeRetiradoEm || null
+        : null;
+
+      return {
+        ...p,
+        coffeeRetirado,
+        coffeeRetiradoEm
+      };
+    });
+
+    onParticipantesChange(mesclados);
+  };
 
   const unsubParticipantes = onValue(
     participantesRef,
     (snapshot) => {
-      if (typeof onParticipantesChange === 'function') {
-        onParticipantesChange(snapshotParaLista(snapshot));
-      }
+      listaBase = snapshotParaLista(snapshot);
+      carregouBase = true;
+      emitirParticipantesMesclados();
     },
     (error) => {
       console.error('[Firebase] Erro ao observar participantes:', error);
       if (typeof onError === 'function') onError(error);
+    }
+  );
+
+  const unsubStatus = onValue(
+    statusRef,
+    (snapshot) => {
+      mapaStatus = snapshot.exists() ? snapshot.val() || {} : {};
+      emitirParticipantesMesclados();
+    },
+    (error) => {
+      console.error('[Firebase] Erro ao observar status público:', error);
     }
   );
 
@@ -227,13 +267,15 @@ export function observarDadosRestritos({
 
   return () => {
     unsubParticipantes();
+    unsubStatus();
     unsubSorteios();
   };
 }
 
 /**
  * Consulta pública individual por E-mail, CPF ou Matrícula usando índices,
- * retornando apenas o status público (nome, presença e sorteio), sem expor CPF/e-mail.
+ * retornando apenas o status público (nome, presença, sorteio e retirada do coffee break),
+ * sem expor CPF completo ou e-mail.
  */
 export async function consultarInscricaoPublica(termo) {
   const raw = String(termo ?? '').trim();
@@ -267,6 +309,39 @@ export async function consultarInscricaoPublica(termo) {
     id: participanteId,
     ...(snapStatus.val() || {})
   };
+}
+
+/**
+ * Registra a retirada única do Coffee Break no nó público de status do participante
+ * (protegido pelas regras do Firebase para permitir apenas 1 baixa quando presente == true).
+ */
+export async function confirmarRetiradaCoffeeBreak(id) {
+  if (!id) throw new Error('ID do participante inválido.');
+
+  const agoraIso = new Date().toISOString();
+
+  await update(ref(db, `${FIREBASE_PATHS.participantesStatus}/${id}`), {
+    coffeeRetirado: true,
+    coffeeRetiradoEm: agoraIso
+  });
+
+  return agoraIso;
+}
+
+/**
+ * Reativa o ticket do Coffee Break (uso exclusivo da equipe autenticada
+ * caso algum participante tenha confirmado a retirada por engano).
+ */
+export async function liberarTicketCoffeeBreak(id) {
+  if (!id) throw new Error('ID do participante inválido.');
+
+  const updates = {};
+  updates[`${FIREBASE_PATHS.participantes}/${id}/coffeeRetirado`] = false;
+  updates[`${FIREBASE_PATHS.participantes}/${id}/coffeeRetiradoEm`] = null;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/coffeeRetirado`] = false;
+  updates[`${FIREBASE_PATHS.participantesStatus}/${id}/coffeeRetiradoEm`] = null;
+
+  await update(ref(db), updates);
 }
 
 /**
@@ -313,7 +388,8 @@ export async function cadastrarParticipante({
         nome: statusData.nome || String(nome ?? '').trim(),
         documento: docChave,
         presente: Boolean(statusData.presente),
-        sorteado: Boolean(statusData.sorteado)
+        sorteado: Boolean(statusData.sorteado),
+        coffeeRetirado: Boolean(statusData.coffeeRetirado)
       }
     };
   }
@@ -331,6 +407,8 @@ export async function cadastrarParticipante({
     checkinEm: presente ? agoraIso : null,
     sorteado: false,
     sorteadoEm: null,
+    coffeeRetirado: false,
+    coffeeRetiradoEm: null,
     criadoEm: agoraIso
   };
 
@@ -349,7 +427,9 @@ export async function cadastrarParticipante({
     presente: novoParticipante.presente,
     checkinEm: novoParticipante.checkinEm,
     sorteado: false,
-    sorteadoEm: null
+    sorteadoEm: null,
+    coffeeRetirado: false,
+    coffeeRetiradoEm: null
   };
 
   try {
@@ -364,7 +444,8 @@ export async function cadastrarParticipante({
           nome: novoParticipante.nome,
           documento: docChave,
           presente: false,
-          sorteado: false
+          sorteado: false,
+          coffeeRetirado: false
         }
       };
     }
@@ -424,6 +505,8 @@ export async function importarParticipantesEmLote(listaParticipantes) {
       checkinEm: null,
       sorteado: false,
       sorteadoEm: null,
+      coffeeRetirado: false,
+      coffeeRetiradoEm: null,
       criadoEm: agoraIso
     };
 
@@ -439,7 +522,9 @@ export async function importarParticipantesEmLote(listaParticipantes) {
       presente: false,
       checkinEm: null,
       sorteado: false,
-      sorteadoEm: null
+      sorteadoEm: null,
+      coffeeRetirado: false,
+      coffeeRetiradoEm: null
     };
 
     if (emailChave) emailsExistentes.add(emailChave);
@@ -515,6 +600,7 @@ export async function salvarEventoInfo(info) {
     local: String(info.local ?? '').trim(),
     bannerUrl: String(info.bannerUrl ?? '').trim() || CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: info.inscricoesAbertas !== false,
+    coffeeBreakLiberado: Boolean(info.coffeeBreakLiberado),
     inscricaoInicio: String(info.inscricaoInicio ?? '').trim(),
     inscricaoFim: String(info.inscricaoFim ?? '').trim(),
     vagasMaximas,

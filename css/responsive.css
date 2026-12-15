@@ -1,6 +1,6 @@
 /* ==========================================================================
    HOLOC Eventos — Estilos Responsivos e Modo Projeção (Telão)
-   Arquivo: css/responsive.css (1 de 11)
+   Arquivo: css/responsive.css
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -73,13 +73,14 @@ body.projection-mode .winner-meta {
   .main-nav {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 
   .nav-tab {
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: center;
-    padding: 0.65rem 0.75rem;
-    font-size: 0.88rem;
+    padding: 0.62rem 0.7rem;
+    font-size: 0.85rem;
   }
 
   .event-hero-card {
@@ -132,8 +133,13 @@ body.projection-mode .winner-meta {
 
   .nav-tab {
     min-height: 44px;
-    font-size: 0.85rem;
-    padding: 0.55rem 0.65rem;
+    font-size: 0.84rem;
+    padding: 0.55rem 0.6rem;
+  }
+
+  /* A 5ª aba ocupa a largura inteira na base da grade no celular */
+  .main-nav .nav-tab:last-child {
+    grid-column: 1 / -1;
   }
 
   .event-hero-card {

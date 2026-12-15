@@ -26,6 +26,7 @@ let state = {
     local: '',
     bannerUrl: CLOUDINARY_CONFIG.fallbackImage,
     inscricoesAbertas: true,
+    coffeeBreakLiberado: false,
     inscricaoInicio: '',
     inscricaoFim: '',
     vagasMaximas: 0
@@ -85,6 +86,7 @@ export function updateOrganizacaoEventoInfo(info) {
   const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
+  const coffeeLiberadoCheckbox = document.getElementById('org-coffee-liberado');
 
   if (nomeInput) nomeInput.value = state.eventoInfo.nome || '';
   if (descInput) descInput.value = state.eventoInfo.descricao || '';
@@ -105,6 +107,9 @@ export function updateOrganizacaoEventoInfo(info) {
   }
   if (abertasCheckbox) {
     abertasCheckbox.checked = state.eventoInfo.inscricoesAbertas !== false;
+  }
+  if (coffeeLiberadoCheckbox) {
+    coffeeLiberadoCheckbox.checked = Boolean(state.eventoInfo.coffeeBreakLiberado);
   }
 
   updateBannerPreview(state.eventoInfo.bannerUrl);
@@ -178,7 +183,7 @@ async function handleBannerFileChange(event) {
 }
 
 /**
- * Salva as informações gerais, cronograma automático e limite de vagas no Firebase
+ * Salva as informações gerais, cronograma automático, limite de vagas e status do Coffee Break no Firebase
  */
 async function handleSalvarEventoSubmit(event) {
   event.preventDefault();
@@ -192,6 +197,7 @@ async function handleSalvarEventoSubmit(event) {
   const vagasInput = document.getElementById('org-evento-vagas');
   const bannerUrlInput = document.getElementById('org-evento-banner-url');
   const abertasCheckbox = document.getElementById('org-evento-abertas');
+  const coffeeLiberadoCheckbox = document.getElementById('org-coffee-liberado');
   const saveBtn = document.getElementById('btn-salvar-evento');
 
   const nome = (nomeInput?.value || '').trim();
@@ -228,7 +234,8 @@ async function handleSalvarEventoSubmit(event) {
     vagasMaximas,
     totalInscritos: state.participantes.length,
     bannerUrl,
-    inscricoesAbertas: abertasCheckbox ? Boolean(abertasCheckbox.checked) : true
+    inscricoesAbertas: abertasCheckbox ? Boolean(abertasCheckbox.checked) : true,
+    coffeeBreakLiberado: coffeeLiberadoCheckbox ? Boolean(coffeeLiberadoCheckbox.checked) : false
   };
 
   const originalHtml = saveBtn ? saveBtn.innerHTML : '';
