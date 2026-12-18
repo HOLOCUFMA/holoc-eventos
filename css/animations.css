@@ -1,135 +1,23 @@
-/* ==========================================================================
-   HOLOC Eventos v2.0.2 — Animações e Micro-interações
-   GPU-friendly (transform & opacity) · respeita prefers-reduced-motion
-   ========================================================================== */
-
-@keyframes fadeRise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes modalPop {
-  from { opacity: 0; transform: scale(0.96) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes backdropFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes cardStagger {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-@keyframes steamRise {
-  0% { opacity: 0; transform: translateY(4px) scaleY(0.8); }
-  45% { opacity: 0.75; }
-  100% { opacity: 0; transform: translateY(-10px) scaleY(1.1); }
-}
-
-@keyframes pulseUrgent {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
-  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-}
-
-@keyframes flashImpact {
-  0% { opacity: 0; transform: scale(1.04); }
-  18% { opacity: 1; transform: scale(1); }
-  82% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(0.98); }
-}
-
-@keyframes toastIn {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes toastOut {
-  to { opacity: 0; transform: translateY(8px) scale(0.98); }
-}
-
-@keyframes sealPop {
-  0% { opacity: 0; transform: scale(0.7); }
-  65% { opacity: 1; transform: scale(1.06); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes sealGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
-  50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
-}
-
-.fade {
-  animation: fadeRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.card {
-  animation: cardStagger 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-}
-
-.mb.open {
-  animation: backdropFade 0.2s ease both;
-}
-
-.mb.open .mod {
-  animation: modalPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.skeleton {
-  background: linear-gradient(90deg, var(--surface-card) 25%, var(--surface-elevated) 50%, var(--surface-card) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
-}
-
-.steam i {
-  animation: steamRise 1.8s ease-in-out infinite;
-}
-
-.steam i:nth-child(2) { animation-delay: 0.35s; }
-.steam i:nth-child(3) { animation-delay: 0.7s; }
-
-.countdown-box.urgent {
-  border-color: rgba(245, 158, 11, 0.55);
-  animation: pulseUrgent 2s ease-in-out infinite;
-}
-
-.countdown-box.urgent strong {
-  color: var(--accent);
-}
-
-.flash {
-  animation: flashImpact 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.t.fade {
-  animation: toastIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both, toastOut 0.28s ease 3s forwards;
-}
-
-.seal-ok {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 99px;
-  background: var(--emerald-soft);
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  color: var(--emerald);
-  font: 700 13px 'Inter', sans-serif;
-  animation: sealPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both, sealGlow 2.2s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes modalBg{from{opacity:0}to{opacity:1}}@keyframes modalIn{from{opacity:0;transform:scale(.94) translateY(12px)}to{opacity:1;transform:none}}
+@keyframes shimmer{to{background-position:-200% 0}}
+@keyframes steam{0%{transform:translateY(8px) scaleX(1);opacity:0}30%{opacity:.9}100%{transform:translateY(-22px) scaleX(1.6);opacity:0}}
+@keyframes pulse{50%{transform:scale(1.04);opacity:.8}}
+@keyframes impact{0%{opacity:0;transform:scale(1.15)}15%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}
+@keyframes draw{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}
+@keyframes fall{to{transform:translate(var(--dx),110vh) rotate(720deg);opacity:0}}
+@keyframes toastIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}@keyframes toastOut{to{opacity:0;transform:translateY(12px)}}
+@keyframes float{50%{transform:translateY(-6px)}}
+.view.on{animation:viewIn .24s ease-out}.sub.on{animation:viewIn .2s ease-out}
+.ev,.sk{opacity:0;animation:cardIn .5s cubic-bezier(.22,1,.36,1) forwards;animation-delay:calc(var(--i,0)*70ms)}.sk{animation:cardIn .4s forwards,shimmer 1.4s linear infinite}
+.modal.on{animation:modalBg .2s}.modal.on .sheet{animation:modalIn .3s cubic-bezier(.22,1,.36,1)}
+.steam{position:absolute;left:14px;bottom:30px;width:5px;height:16px;border-radius:99px;background:rgba(253,230,138,.7);filter:blur(2px);animation:steam 2s ease-in-out infinite}.steam.s2{left:23px;animation-delay:.6s}.steam.s3{left:32px;animation-delay:1.2s}
+.clock.urgent{animation:pulse 1.6s ease-in-out infinite}.empty svg{animation:float 3s ease-in-out infinite}
+.flash.on{display:flex;animation:impact 1.1s ease-out forwards}.flash.on .ic{animation:pop .45s cubic-bezier(.34,1.56,.64,1)}
+.seal-ok circle,.seal-ok path{stroke-dasharray:60;animation:draw .7s .1s ease-out both}.m-pad .seal-ok{animation:pop .5s cubic-bezier(.34,1.56,.64,1)}
+.toast{animation:toastIn .3s ease-out}.toast.out{animation:toastOut .3s forwards}
+.conf{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;z-index:98;pointer-events:none;animation:fall 2.2s ease-in forwards}
+.hero-bg{animation:float 9s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.ev,.sk{opacity:1}}
