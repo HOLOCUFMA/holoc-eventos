@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.0 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.1 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Arquivo: js/app.js
  * ==========================================================================
  */
@@ -82,7 +82,8 @@ const state = {
   portariaMode: 'Entrada',
   portariaBusca: '',
   certPapel: 'participante',
-  scannerInstance: null
+  scannerInstance: null,
+  countdownTimer: null
 };
 
 const OFFLINE_QUEUE_KEY = 'holoc_eventos_v2_pending_sync';
@@ -514,7 +515,12 @@ function vOrg() {
         </div>
         <label class="lbl">Local<input name="local" value="${escapeHtml(ev.local || '')}"></label>
         <label class="lbl">Descrição<textarea name="descricao" rows="4">${escapeHtml(ev.descricao || '')}</textarea></label>
-        <label class="lbl">Banner (upload via Cloudinary)<input id="org-banner-file" type="file" accept="image/*"></label>
+        <label class="lbl">Encerramento das inscrições (opcional — se vazio, usa a data do evento)<input name="inscricoesEncerramEm" type="datetime-local" value="${escapeHtml(ev.inscricoesEncerramEm || '')}"></label>
+        <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)
+          <input id="org-banner-file" class="img-check" data-target="org-banner-info" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (proporção 16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b> (ideal abaixo de 500 KB).</span>
+          <span id="org-banner-info" class="upload-preview-info"></span>
+        </label>
         <label class="tog"><input name="inscricoesAbertas" type="checkbox" ${ev.inscricoesAbertas !== false ? 'checked' : ''}> Inscrições abertas</label>
         <label class="tog"><input name="temCoffeeBreak" type="checkbox" ${ev.temCoffeeBreak ? 'checked' : ''}> Este evento tem Coffee Break</label>
         <label class="tog"><input name="coffeeBreakLiberado" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''}> Liberar retirada do Coffee Break agora</label>
@@ -548,6 +554,9 @@ function vOrg() {
           </div>
         </div>
         <div id="qr-reader" style="max-width:340px;margin:auto"></div>
+        <div class="role-help">
+          <b>Como definir Monitores, Palestrantes e Organização:</b> use o seletor ao lado do nome de cada pessoa abaixo. Essa função vale <b>somente para este evento</b> e define qual modelo de certificado ela receberá.
+        </div>
         <input id="portaria-busca" placeholder="Buscar por nome, e-mail, CPF/matrícula ou código QR..." value="${escapeHtml(state.portariaBusca)}">
         ${
           filtrados
@@ -613,7 +622,10 @@ function vOrg() {
             <label class="lbl">Função do certificado
               <select id="cert-papel">
                 ${Object.entries(PAPEIS_CERT)
-                  .map(([k, v]) => `<option value="${k}" ${k === state.certPapel ? 'selected' : ''}>${v.label}</option>`)
+                  .map(([k, v]) => {
+                    const qtdPapel = ins.filter((p) => (p.papelCertificado || 'participante') === k).length;
+                    return `<option value="${k}" ${k === state.certPapel ? 'selected' : ''}>${v.label} (${qtdPapel})</option>`;
+                  })
                   .join('')}
               </select>
             </label>
@@ -627,7 +639,12 @@ function vOrg() {
             ${PLACEHOLDERS_CERT.map((p) => `<button type="button" class="pill" data-a="ph" data-p="${p}">{${p}}</button>`).join('')}
           </div>
           <div id="cert-warn">${faltando.map((p) => `<span class="badge am">⚠ Falta {${p}}</span>`).join(' ')}</div>
-          <label class="lbl">Assinatura (PNG transparente — upload Cloudinary)<input id="cert-sig-file" type="file" accept="image/png"></label>
+          <small class="mut">Você pode configurar um texto e carga horária diferentes para <b>cada função</b> — basta trocar no seletor acima e clicar em <b>Salvar modelo</b>. Para escolher quem recebe cada tipo, vá em <b>Inscritos &amp; Portaria</b>.</small>
+          <label class="lbl">Assinatura (PNG transparente — upload Cloudinary)
+            <input id="cert-sig-file" class="img-check" data-target="cert-sig-info" data-maxmb="1" type="file" accept="image/png">
+            <span class="upload-hint">Recomendado: <b>600 × 200 px</b> · PNG com fundo transparente · Máx. <b>1 MB</b>.</span>
+            <span id="cert-sig-info" class="upload-preview-info"></span>
+          </label>
           <div class="cols">
             <label class="lbl">Nome de quem assina<input id="cert-sig-nome" value="${escapeHtml(ev.signatarioNome || '')}"></label>
             <label class="lbl">Cargo<input id="cert-sig-cargo" value="${escapeHtml(ev.signatarioCargo || '')}"></label>
@@ -833,12 +850,51 @@ function render() {
    -------------------------------------------------------------------------- */
 const closeBtnHtml = '<button type="button" class="modal-close" data-a="close-btn" aria-label="Fechar">×</button>';
 const openModal = (html) => { $('#modal').innerHTML = html; $('#modal').classList.add('open'); };
-const closeModal = () => $('#modal').classList.remove('open');
+function pararCountdown() {
+  if (state.countdownTimer) {
+    clearInterval(state.countdownTimer);
+    state.countdownTimer = null;
+  }
+}
+
+function formatarContagemRegressiva(alvoIso) {
+  if (!alvoIso) return { ended: false, text: '' };
+  const alvo = new Date(alvoIso).getTime();
+  if (Number.isNaN(alvo)) return { ended: false, text: '' };
+  const diff = alvo - Date.now();
+  if (diff <= 0) return { ended: true, text: 'Encerrado' };
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    ended: false,
+    text: `${d > 0 ? `${d}d ` : ''}${pad(h)}h ${pad(m)}m ${pad(s)}s`
+  };
+}
+
+const closeModal = () => {
+  pararCountdown();
+  $('#modal').classList.remove('open');
+};
 
 function openEventoModal(id) {
   const ev = getEventoPorId(id);
   if (!ev) return;
+  pararCountdown();
+
   const jaInscrito = state.meusInscritos.some((x) => x.evento.id === ev.id);
+  const totalIns = Number(ev.totalInscritos) || 0;
+  const maxVagas = Number(ev.vagasMaximas) || 0;
+  const vagasRestantes = maxVagas > 0 ? Math.max(0, maxVagas - totalIns) : null;
+  const esgotado = maxVagas > 0 && vagasRestantes <= 0;
+
+  const alvoCountdown = ev.inscricoesEncerramEm || ev.dataInicio || '';
+  const cntInit = formatarContagemRegressiva(alvoCountdown);
+  const encerradoTempo = cntInit.ended;
+  const fechado = ev.inscricoesAbertas === false || encerradoTempo;
+
   openModal(`
     <div class="mod">
       ${closeBtnHtml}
@@ -853,15 +909,53 @@ function openEventoModal(id) {
         </div>
         <aside class="aside">
           <b>${escapeHtml(formatarDataEventoCurta(ev.dataInicio))}</b>
-          <span class="hide-m mut">${icon('pin')} ${escapeHtml(ev.local || 'UFMA — São Luís, MA')}</span>
-          ${ev.vagasMaximas > 0 ? `<span class="hide-m badge">Limite: ${ev.vagasMaximas} vagas</span>` : ''}
-          <button class="btn w" type="button" ${jaInscrito || ev.inscricoesAbertas === false ? 'disabled' : ''} data-a="inscrever" data-id="${escapeHtml(ev.id)}">
-            ${jaInscrito ? 'Já inscrito ✓' : ev.inscricoesAbertas === false ? 'Inscrições encerradas' : 'Inscrever-se'}
+          <span class="mut" style="display:flex;gap:6px;align-items:center">${icon('pin')} ${escapeHtml(ev.local || 'UFMA — São Luís, MA')}</span>
+          ${
+            maxVagas > 0
+              ? `<span class="badge ${esgotado ? 'rd' : vagasRestantes <= 5 ? 'am' : 'gr'}">${
+                  esgotado ? 'Vagas esgotadas' : `${vagasRestantes} de ${maxVagas} vaga(s) restante(s)`
+                }</span>`
+              : `<span class="badge gr">Vagas ilimitadas${totalIns > 0 ? ` · ${totalIns} inscrito(s)` : ''}</span>`
+          }
+          ${
+            alvoCountdown && cntInit.text
+              ? `<div class="countdown-box ${cntInit.ended ? 'ended' : ''}" id="ev-countdown">
+                  <small>${ev.inscricoesEncerramEm ? 'Inscrições encerram em' : 'Início em'}</small>
+                  <strong id="ev-countdown-val">${escapeHtml(cntInit.text)}</strong>
+                </div>`
+              : ''
+          }
+          <button class="btn w" type="button" ${jaInscrito || fechado || esgotado ? 'disabled' : ''} data-a="inscrever" data-id="${escapeHtml(ev.id)}">
+            ${
+              jaInscrito
+                ? 'Já inscrito ✓'
+                : esgotado
+                ? 'Vagas esgotadas'
+                : fechado
+                ? 'Inscrições encerradas'
+                : 'Inscrever-se'
+            }
           </button>
         </aside>
       </div>
     </div>
   `);
+
+  if (alvoCountdown && !cntInit.ended) {
+    state.countdownTimer = setInterval(() => {
+      const valEl = $('#ev-countdown-val');
+      const boxEl = $('#ev-countdown');
+      if (!valEl || !$('#modal').classList.contains('open')) {
+        return pararCountdown();
+      }
+      const c = formatarContagemRegressiva(alvoCountdown);
+      valEl.textContent = c.text;
+      if (c.ended) {
+        if (boxEl) boxEl.classList.add('ended');
+        pararCountdown();
+      }
+    }, 1000);
+  }
 }
 
 function openCriarEventoModal() {
@@ -871,11 +965,16 @@ function openCriarEventoModal() {
       <h3>Criar evento</h3>
       <input name="titulo" required placeholder="Título do evento">
       <select name="categoria">${CATEGORIAS.slice(1, 6).map((c) => `<option>${c}</option>`).join('')}</select>
-      <input name="dataInicio" type="datetime-local" required>
+      <label class="lbl">Data e hora do evento<input name="dataInicio" type="datetime-local" required></label>
+      <label class="lbl">Encerramento das inscrições (opcional — se vazio, usa a data do evento)<input name="inscricoesEncerramEm" type="datetime-local"></label>
       <input name="local" required placeholder="Local (ex.: Auditório Central · UFMA)">
-      <input name="vagasMaximas" type="number" min="0" value="0" placeholder="Vagas máximas (0 = ilimitado)">
+      <label class="lbl">Vagas máximas (0 = ilimitado)<input name="vagasMaximas" type="number" min="0" value="0"></label>
       <textarea name="descricao" rows="3" placeholder="Descrição do evento"></textarea>
-      <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)<input id="novo-banner-file" type="file" accept="image/*"></label>
+      <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)
+        <input id="novo-banner-file" class="img-check" data-target="novo-banner-info" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+        <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (proporção 16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b> (ideal abaixo de 500 KB).</span>
+        <span id="novo-banner-info" class="upload-preview-info"></span>
+      </label>
       <label class="tog"><input name="temCoffeeBreak" type="checkbox"> Este evento terá Coffee Break</label>
       <button class="btn" type="submit">${state.papel === 'super_admin' ? 'Publicar agora' : 'Enviar para aprovação do HOLOC'}</button>
     </form>
@@ -1246,6 +1345,7 @@ document.addEventListener('submit', async (e) => {
           titulo: fd.get('titulo'),
           categoria: fd.get('categoria'),
           dataInicio: fd.get('dataInicio'),
+          inscricoesEncerramEm: fd.get('inscricoesEncerramEm'),
           local: fd.get('local'),
           vagasMaximas: fd.get('vagasMaximas'),
           descricao: fd.get('descricao'),
@@ -1282,6 +1382,7 @@ document.addEventListener('submit', async (e) => {
       await atualizarInfoEvento(state.orgEventoId, {
         titulo: fd.get('titulo'),
         dataInicio: fd.get('dataInicio'),
+        inscricoesEncerramEm: fd.get('inscricoesEncerramEm') || '',
         vagasMaximas: Number(fd.get('vagasMaximas')) || 0,
         local: fd.get('local'),
         descricao: fd.get('descricao'),
@@ -1355,6 +1456,35 @@ document.addEventListener('change', async (e) => {
   } else if (e.target.classList.contains('sel-user-role')) {
     await definirPapelUsuario(e.target.dataset.uid, e.target.value);
     toast('Papel do usuário atualizado!');
+  } else if (e.target.classList.contains('img-check')) {
+    const out = document.getElementById(e.target.dataset.target || '');
+    const file = e.target.files?.[0];
+    if (!out) return;
+    if (!file) {
+      out.textContent = '';
+      out.className = 'upload-preview-info';
+      return;
+    }
+    const maxMb = Number(e.target.dataset.maxmb) || 5;
+    const sizeMb = file.size / (1024 * 1024);
+    const sizeStr = sizeMb >= 1 ? `${sizeMb.toFixed(2)} MB` : `${Math.round(file.size / 1024)} KB`;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const dims = `${img.naturalWidth} × ${img.naturalHeight} px`;
+      URL.revokeObjectURL(objUrl);
+      const tooBig = sizeMb > maxMb;
+      out.className = `upload-preview-info ${tooBig ? 'warn' : ''}`;
+      out.textContent = tooBig
+        ? `⚠ ${dims} · ${sizeStr} — ultrapassa o limite de ${maxMb} MB.`
+        : `✓ ${dims} · ${sizeStr}`;
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      out.className = 'upload-preview-info warn';
+      out.textContent = `⚠ Arquivo inválido ou formato não suportado (${sizeStr}).`;
+    };
+    img.src = objUrl;
   }
 });
 

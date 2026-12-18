@@ -97,6 +97,7 @@ export async function carregarEventosTodos() {
   return Object.entries(raw).map(([id, node]) => ({
     id,
     ...(node?.info || {}),
+    totalInscritos: node?.inscricoes ? Object.keys(node.inscricoes).length : 0,
     tiposCertificado: node?.tiposCertificado || {},
     sorteios: node?.sorteios ? Object.values(node.sorteios) : []
   }));
@@ -128,6 +129,7 @@ export async function criarNovoEvento(dados, user, papel) {
     categoria: String(dados.categoria || 'Palestras'),
     descricao: String(dados.descricao || '').trim(),
     dataInicio: String(dados.dataInicio || '').trim(),
+    inscricoesEncerramEm: String(dados.inscricoesEncerramEm || '').trim(),
     local: String(dados.local || '').trim(),
     bannerUrl: String(dados.bannerUrl || '').trim(),
     vagasMaximas: Math.max(0, Number(dados.vagasMaximas) || 0),
