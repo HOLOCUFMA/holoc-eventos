@@ -229,6 +229,8 @@ export async function gerarPdfCertificado({
   signatarioNome = 'Coordenação HOLOC',
   signatarioCargo = 'HOLOC / UFMA',
   assinaturaUrl = '',
+  logoEsqUrl = '',
+  logoDirUrl = '',
   codigoValidacao = 'PRÉVIA'
 }) {
   const jsPDF = window.jspdf?.jsPDF;
@@ -245,6 +247,22 @@ export async function gerarPdfCertificado({
   doc.rect(10, 10, w - 20, h - 20);
   doc.setLineWidth(0.6);
   doc.rect(13.5, 13.5, w - 27, h - 27);
+
+  // Logos opcionais no topo (esquerda ex.: UFMA | direita ex.: evento/HOLOC)
+  if (logoEsqUrl) {
+    const dE = await carregarImagemComoDataUrl(logoEsqUrl);
+    if (dE) {
+      const fmtE = dE.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(dE, fmtE, 22, 18, 38, 18, undefined, 'FAST');
+    }
+  }
+  if (logoDirUrl) {
+    const dD = await carregarImagemComoDataUrl(logoDirUrl);
+    if (dD) {
+      const fmtD = dD.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+      doc.addImage(dD, fmtD, w - 60, 18, 38, 18, undefined, 'FAST');
+    }
+  }
 
   // Cabeçalho
   doc.setTextColor(13, 148, 136);

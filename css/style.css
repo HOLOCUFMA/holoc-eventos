@@ -113,3 +113,25 @@ main{max-width:1180px;margin:0 auto;padding:28px clamp(16px,4vw,40px) 60px}
 .tabs button{display:inline-flex;align-items:center;gap:6px}
 .filt{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .stack-sm{display:grid;gap:10px}
+
+
+/* Polimentos v2.0.4 */
+.drop small{max-width:100%;word-break:break-word;padding:0 8px}
+.drop input[type="file"]{max-width:100%;text-overflow:ellipsis}
+.dev-sign{margin-top:10px;font-size:.82rem;opacity:.85}
+.dev-sign b{color:var(--p)}
+.qr-real img{display:block;max-width:100%;height:auto;border-radius:4px}
+.map-card{margin-top:18px;border:1px solid var(--b2);border-radius:14px;overflow:hidden;background:var(--inp)}
+.map-card iframe{width:100%;height:210px;border:0;display:block}
+.map-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;flex-wrap:wrap;border-top:1px solid var(--b)}
+.stage-gear{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(10,15,28,.65);border:1px solid var(--b2);color:var(--t2);transition:.2s}
+.stage-gear:hover{border-color:var(--p);color:var(--p);transform:rotate(35deg)}
+.prize-now{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fcd34d;font-weight:700;font-size:.9rem;margin-top:10px}
+.a4-logos{display:flex;justify-content:space-between;align-items:center;width:100%;margin-bottom:6px;min-height:36px}
+.a4-logos img{max-height:42px;max-width:110px;object-fit:contain}
+.a4-sig-img{max-height:38px;max-width:140px;object-fit:contain;margin:0 auto -6px;display:block}
+.kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--inp);border:1px solid var(--b);border-radius:12px;padding:12px;text-align:center}
+.kpi b{display:block;font-size:1.35rem;color:var(--p)}
+.kpi small{color:var(--t3);font-size:.76rem}
+@media (max-width:720px){.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}

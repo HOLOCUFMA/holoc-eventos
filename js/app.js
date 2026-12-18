@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.3 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.4 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Design System & Animações integrados | Zero dados falsos
  * Arquivo: js/app.js
  * ==========================================================================
@@ -32,7 +32,10 @@ import {
   salvarSorteio,
   carregarUsuariosAdmin,
   definirPapelUsuario,
-  observarInscricoesPortaria
+  observarInscricoesPortaria,
+  definirAcessoEquipeEvento,
+  limparSorteiosEvento,
+  excluirMinhaContaCompleta
 } from './services/firebase-service.js';
 import {
   CATEGORIAS,
@@ -76,7 +79,12 @@ const state = {
   countdownTimer: null,
   adminOwnerFilter: 'todos',
   adminStatusFilter: 'todos',
-  adminBusca: ''
+  adminBusca: '',
+  coffeeBusca: '',
+  equipeBusca: '',
+  sorteioApenasPresentes: true,
+  sorteioSemRepetir: true,
+  sorteioPremioAtual: ''
 };
 
 const OFFLINE_QUEUE_KEY = 'holoc_eventos_v2_pending_sync';
@@ -158,10 +166,14 @@ function eventosPublicados() {
 function eventosPendentes() {
   return state.eventos.filter((e) => e.status === 'pendente_aprovacao');
 }
+function ehDonoOuAdmin(ev) {
+  if (!state.user || !ev) return false;
+  return state.papel === 'super_admin' || ev.ownerUid === state.user.uid;
+}
 function eventosGerenciaveis() {
   if (state.papel === 'super_admin') return state.eventos;
   if (!state.user) return [];
-  return state.eventos.filter((e) => e.ownerUid === state.user.uid && !e.arquivado);
+  return state.eventos.filter((e) => !e.arquivado && (e.ownerUid === state.user.uid || e.equipe?.[state.user.uid] === true));
 }
 function getEventoPorId(id) {
   return state.eventos.find((e) => e.id === id) || null;
@@ -212,6 +224,17 @@ function bgStyle(ev) {
   return `background:${bgGradient(ev)};`;
 }
 
+function obterUrlEmbedMapa(ev) {
+  const url = String(ev.mapsUrl || '').trim();
+  const mCoord = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (mCoord) return `https://www.google.com/maps?q=${mCoord[1]},${mCoord[2]}&output=embed`;
+  const mQ = url.match(/[?&]q=([^&]+)/);
+  if (mQ) return `https://www.google.com/maps?q=${mQ[1]}&output=embed`;
+  const loc = String(ev.local || '').trim();
+  if (loc) return `https://www.google.com/maps?q=${encodeURIComponent(loc)}&output=embed`;
+  return '';
+}
+
 function renderBadgeStatus(ev) {
   if (ev.arquivado) return ['c-warn', 'Arquivado'];
   if (!ev.inscricoesAbertas) return ['c-bad', 'Inscrições encerradas'];
@@ -242,7 +265,7 @@ async function recarregarDados() {
   try {
     state.eventos = await carregarEventosTodos();
     if (state.user) {
-      state.meusInscritos = await carregarMeusEventosInscritos(state.user.uid, state.eventos);
+      state.meusInscritos = await carregarMeusEventosInscritos(state.user.uid, state.eventos, state.user.email || '');
       if (state.papel === 'super_admin') {
         state.usuariosAdmin = await carregarUsuariosAdmin().catch(() => []);
       }
@@ -275,7 +298,7 @@ function assinarPortariaSeNecessario() {
     (lista) => {
       state.orgInscritos = lista;
       try { localStorage.setItem(OFFLINE_CACHE_KEY + ev.id, JSON.stringify(lista)); } catch {}
-      if (state.tab === 'org' && (state.orgSub === 'por' || state.orgSub === 'sor')) renderViewOnly();
+      if (state.tab === 'org' && ['por', 'cof', 'equ', 'sor'].includes(state.orgSub)) renderViewOnly();
     },
     () => toast('Sem permissão ou conexão instável ao observar inscritos.')
   );
@@ -385,11 +408,12 @@ function vPerfil() {
       <div class="acts">
         <button class="btn btn-g" type="button" data-a="edit-perfil">${ic('gear')}Editar CPF / matrícula</button>
         <button class="btn btn-g" type="button" data-a="logout">Sair</button>
+        <button class="btn btn-d" type="button" data-a="del-account">${ic('trash')}Excluir conta</button>
       </div>
     </div>
 
-    <div class="row-h">
-      <h3 class="h3" style="margin:16px 0 0">${ic('ticket')}Meus eventos · Ingressos</h3>
+    <div class="row-h" style="margin:26px 0 14px;align-items:center">
+      <h3 class="h3" style="margin:0">${ic('ticket')}Meus eventos · Ingressos</h3>
       <button class="btn btn-g" type="button" data-a="refresh">Atualizar</button>
     </div>
 
@@ -501,6 +525,7 @@ function vOrg() {
           <label class="f">Encerramento das inscrições (opcional)<input class="inp" name="inscricoesEncerramEm" type="datetime-local" value="${escapeHtml(ev.inscricoesEncerramEm || '')}"></label>
           <label class="f">Local<input class="inp" name="local" value="${escapeHtml(ev.local || '')}"></label>
           <label class="f">Vagas máximas (0 = ilimitado)<input class="inp" name="vagasMaximas" type="number" min="0" value="${Number(ev.vagasMaximas) || 0}"></label>
+          <label class="f full">Link do Google Maps (opcional)<input class="inp" name="mapsUrl" type="url" value="${escapeHtml(ev.mapsUrl || '')}" placeholder="https://maps.app.goo.gl/..."></label>
           <label class="f full">Descrição<textarea class="inp" name="descricao" rows="4">${escapeHtml(ev.descricao || '')}</textarea></label>
         </div>
 
@@ -522,6 +547,7 @@ function vOrg() {
 
         <button class="btn btn-p" type="submit">Salvar alterações</button>
 
+        ${ehDonoOuAdmin(ev) ? `
         <div class="zone">
           <h4>Zona de encerramento</h4>
           <div class="zone-b">
@@ -538,7 +564,7 @@ function vOrg() {
             </div>
             <button class="btn btn-d" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">${ic('trash')}Excluir evento</button>
           </div>
-        </div>
+        </div>` : ''}
       </form>
     `;
   } else if (state.orgSub === 'por') {
@@ -553,25 +579,26 @@ function vOrg() {
         ${ev.vagasMaximas > 0 ? `<div class="bar occ"><i style="--w:${pct}%"></i></div>` : ''}
 
         <div class="row-h wrap">
-          <div class="seg">
-            ${['Entrada', 'Coffee Break'].map((m) => `<button type="button" class="${state.portariaMode === m ? 'on' : ''}" data-a="mode" data-m="${m}">${m}</button>`).join('')}
-          </div>
           <div class="acts">
-            <button class="btn btn-ok" type="button" data-a="open-qr">${ic('cam')}Ler QR (Câmera)</button>
+            <button class="btn btn-ok" type="button" data-a="open-qr" data-mode="Entrada">${ic('cam')}Ler QR (Entrada)</button>
             <button class="btn btn-g" type="button" data-a="walkin">${ic('plus')}Cadastro na hora</button>
           </div>
+          <form id="form-quick-entrada" class="acts" style="flex:1;min-width:240px">
+            <input id="quick-entrada-code" class="inp" style="flex:1" placeholder="Digitar código QR, CPF ou matrícula…">
+            <button class="btn btn-p" type="submit">Validar Entrada</button>
+          </form>
         </div>
 
         <div id="qr-reader"></div>
 
         <div class="note">
-          <b>Como definir Monitores, Palestrantes e Organização:</b> use o seletor ao lado do nome de cada pessoa abaixo. Essa função vale <b>somente para este evento</b> e define qual modelo de certificado ela receberá.
+          <b>Como definir Monitores, Palestrantes e Organização:</b> use o seletor ao lado do nome abaixo. Para liberar o acesso à aba Organização para a equipe, abra a aba <b>Equipe</b>.
         </div>
 
-        <input id="portaria-busca" class="inp" style="margin-bottom:10px" placeholder="Buscar por nome, e-mail, CPF/matrícula ou código QR…" value="${escapeHtml(state.portariaBusca)}">
+        <input id="portaria-busca" class="inp" style="margin-bottom:10px" placeholder="Filtrar lista por nome, e-mail, CPF/matrícula ou código QR…" value="${escapeHtml(state.portariaBusca)}">
 
         ${filtrados.map((p) => {
-          const ok = state.portariaMode === 'Entrada' ? p.presente : p.coffeeRetirado;
+          const ok = p.presente;
           return `
             <div class="li">
               <div class="grow">
@@ -582,8 +609,8 @@ function vOrg() {
                 <select class="inp inp-sm sel-papel-cert" data-uid="${escapeHtml(p.uid || p.id)}">
                   ${Object.entries(PAPEIS_CERT).map(([k, v]) => `<option value="${k}" ${(p.papelCertificado || 'participante') === k ? 'selected' : ''}>${v.label}</option>`).join('')}
                 </select>
-                <button type="button" class="btn ${ok ? 'btn-g' : 'btn-p'}" data-a="validar-uid" data-uid="${escapeHtml(p.uid || p.id)}">
-                  ${ok ? `${ic('check')}Validado` : state.portariaMode}
+                <button type="button" class="btn ${ok ? 'btn-g' : 'btn-p'}" data-a="validar-uid" data-uid="${escapeHtml(p.uid || p.id)}" data-mode="Entrada">
+                  ${ok ? `${ic('check')}Presente` : 'Confirmar Entrada'}
                 </button>
               </div>
             </div>
@@ -591,17 +618,110 @@ function vOrg() {
         }).join('') || '<p class="soft" style="padding:16px 0">Nenhum inscrito encontrado.</p>'}
       </div>
     `;
+  } else if (state.orgSub === 'cof') {
+    const retirados = ins.filter((p) => p.coffeeRetirado).length;
+    const basePresentes = presentes;
+    const pctCof = basePresentes > 0 ? Math.min(100, Math.round((retirados / basePresentes) * 100)) : 0;
+    const buscaCof = state.coffeeBusca.trim().toLowerCase();
+    const listCof = ins.filter((p) => !buscaCof || `${p.nome || ''} ${p.email || ''} ${p.documento || ''} ${p.tokenQr || ''}`.toLowerCase().includes(buscaCof));
+    corpo = `
+      <div class="card sub on">
+        <div class="row-h wrap">
+          <b>${ic('coffee')} Coffee Break: ${retirados} / ${basePresentes} presente(s) retiraram</b>
+          <button class="btn ${ev.coffeeBreakLiberado ? 'btn-w' : 'btn-ok'}" type="button" data-a="toggle-cb-release" data-id="${escapeHtml(ev.id)}">
+            ${ev.coffeeBreakLiberado ? 'Travar retirada' : 'Liberar retirada agora'}
+          </button>
+        </div>
+        <div class="bar occ"><i style="--w:${pctCof}%"></i></div>
+        <div class="row-h wrap">
+          <button class="btn btn-ok" type="button" data-a="open-qr" data-mode="Coffee Break">${ic('cam')}Ler QR (Coffee)</button>
+          <form id="form-quick-coffee" class="acts" style="flex:1;min-width:240px">
+            <input id="quick-coffee-code" class="inp" style="flex:1" placeholder="Digitar código QR, CPF ou matrícula…">
+            <button class="btn btn-p" type="submit">Liberar Coffee</button>
+          </form>
+        </div>
+        <div id="qr-reader"></div>
+        <input id="coffee-busca" class="inp" style="margin:10px 0" placeholder="Filtrar por nome, CPF, matrícula ou código QR…" value="${escapeHtml(state.coffeeBusca)}">
+        ${listCof.map((p) => `
+          <div class="li">
+            <div class="grow">
+              <b>${escapeHtml(p.nome)}</b>
+              <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${p.presente ? 'Presente ✓' : 'Ainda não entrou'}</p>
+            </div>
+            <button type="button" class="btn ${p.coffeeRetirado ? 'btn-g' : 'btn-ok'}" data-a="validar-uid" data-uid="${escapeHtml(p.uid || p.id)}" data-mode="Coffee Break">
+              ${p.coffeeRetirado ? `${ic('check')}Retirado` : 'Liberar Coffee'}
+            </button>
+          </div>
+        `).join('') || '<p class="soft">Nenhum inscrito encontrado.</p>'}
+      </div>
+    `;
+  } else if (state.orgSub === 'equ') {
+    const cntPapel = (k) => ins.filter((p) => (p.papelCertificado || 'participante') === k).length;
+    const membros = ins.filter((p) => (p.papelCertificado || 'participante') !== 'participante' || ev.equipe?.[p.uid || p.id] === true);
+    const buscaEq = state.equipeBusca.trim().toLowerCase();
+    const filtradosEq = membros.filter((p) => !buscaEq || `${p.nome || ''} ${p.email || ''} ${p.documento || ''}`.toLowerCase().includes(buscaEq));
+    const podeGerirEquipe = ehDonoOuAdmin(ev);
+    corpo = `
+      <div class="card sub on">
+        <div class="kpi-row">
+          <div class="kpi"><b>${cntPapel('organizacao')}</b><small>Organização</small></div>
+          <div class="kpi"><b>${cntPapel('palestrante')}</b><small>Palestrantes</small></div>
+          <div class="kpi"><b>${cntPapel('monitor')}</b><small>Monitores</small></div>
+          <div class="kpi"><b>${cntPapel('participante')}</b><small>Participantes</small></div>
+        </div>
+        <div class="note">
+          Ative <b>Permitir gerenciar</b> para que alguém da equipe veja a aba <b>Organização</b> deste evento (ajudando na portaria, Coffee Break e sorteio sem precisar da conta da dona).
+        </div>
+        <input id="equipe-busca" class="inp" style="margin-bottom:10px" placeholder="Buscar membro da equipe…" value="${escapeHtml(state.equipeBusca)}">
+        ${filtradosEq.map((p) => {
+          const uid = p.uid || p.id;
+          const temAcesso = ev.equipe?.[uid] === true;
+          const isWalkin = String(uid).startsWith('walkin_');
+          return `
+            <div class="li">
+              <div class="grow">
+                <b>${escapeHtml(p.nome)}</b> ${temAcesso ? '<span class="badge b-teal">Gerencia</span>' : ''}
+                <p class="soft">${escapeHtml(p.email || p.documento || '')} · ${p.presente ? 'Presente ✓' : 'Aguardando entrada'}</p>
+              </div>
+              <div class="acts">
+                <select class="inp inp-sm sel-papel-cert" data-uid="${escapeHtml(uid)}">
+                  ${Object.entries(PAPEIS_CERT).map(([k, v]) => `<option value="${k}" ${(p.papelCertificado || 'participante') === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+                </select>
+                ${podeGerirEquipe && !isWalkin ? `
+                  <label class="tg" style="margin:0"><input type="checkbox" class="tog-equipe-acesso" data-uid="${escapeHtml(uid)}" ${temAcesso ? 'checked' : ''}><i></i>Permitir gerenciar</label>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('') || '<p class="soft" style="padding:14px 0">Nenhum monitor, palestrante ou organizador marcado ainda. Defina as funções em <b>Inscritos &amp; Portaria</b>.</p>'}
+      </div>
+    `;
   } else if (state.orgSub === 'sor') {
+    const premiosLista = Array.isArray(ev.premiosSorteio) ? ev.premiosSorteio : [];
+    const proxPremio = state.sorteioPremioAtual || premiosLista[0] || '';
+    const hist = Array.isArray(ev.sorteios) ? ev.sorteios.slice().reverse() : [];
     corpo = `
       <div class="sub on">
         <div class="stage">
-          <span class="badge b-teal">${ic('dice')} Sorteio auditável</span>
-          <div class="reel" id="stage">Pronto para sortear (${presentes} presente(s))</div>
+          <button class="stage-gear" type="button" data-a="open-sorteio-cfg" title="Configurações do sorteio" aria-label="Configurações do sorteio">${ic('gear')}</button>
+          <span class="badge b-teal">${ic('dice')} Sorteio ao vivo</span>
+          ${proxPremio ? `<div class="prize-now">🎁 ${escapeHtml(proxPremio)}</div>` : ''}
+          <div class="reel" id="stage">Pronto para sortear</div>
           <div class="acts" style="justify-content:center">
-            <label class="tg" style="margin:0"><input type="checkbox" id="sor-presentes" checked><i></i>Apenas presentes</label>
             <button class="btn btn-p lg" type="button" data-a="draw">${ic('dice')}Realizar Sorteio</button>
           </div>
-          <code class="hash" id="hash">${ev.sorteios?.length ? `Último sorteio SHA-256: ${escapeHtml(ev.sorteios[ev.sorteios.length - 1].sha256 || '')}` : 'SHA-256: aguardando sorteio…'}</code>
+        </div>
+        <h3 class="h3">${ic('award')}Sorteados (${hist.length})</h3>
+        <div class="card">
+          ${hist.map((s) => `
+            <div class="li">
+              <div class="grow">
+                <b>🏆 ${escapeHtml(s.vencedorNome || '')}</b>
+                ${s.premio ? `<p class="soft">Prêmio: ${escapeHtml(s.premio)}</p>` : ''}
+              </div>
+              <small class="soft">${s.ts ? escapeHtml(formatarHoraCurta(s.ts)) : ''}</small>
+            </div>
+          `).join('') || '<p class="soft">Nenhum sorteio realizado ainda.</p>'}
         </div>
       </div>
     `;
@@ -640,6 +760,27 @@ function vOrg() {
           <div id="cert-warn">${faltando.map((p) => `<span class="chip c-warn">⚠ Falta {${p}}</span>`).join(' ')}</div>
           <p class="soft" style="margin-top:8px">Configure um modelo diferente para cada função trocando o seletor acima e clicando em <b>Salvar modelo</b>.</p>
 
+          <div class="form">
+            <div>
+              <label class="lbl">Logo esquerda (ex.: UFMA)</label>
+              <label class="drop sm">
+                <div class="prev ${ev.logoEsqUrl ? 'on' : ''}" id="cert-logoe-thumb" style="${ev.logoEsqUrl ? `background-image:url('${escapeHtml(ev.logoEsqUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
+                <small>400 × 200 px · PNG/JPG · Máx. 1 MB</small>
+                <input id="cert-logoe-file" class="img-check" data-target="cert-logoe-info" data-thumb="cert-logoe-thumb" data-maxmb="1" type="file" accept="image/png,image/jpeg,image/webp">
+                <span id="cert-logoe-info" class="upload-info"></span>
+              </label>
+            </div>
+            <div>
+              <label class="lbl">Logo direita (ex.: evento/HOLOC)</label>
+              <label class="drop sm">
+                <div class="prev ${ev.logoDirUrl ? 'on' : ''}" id="cert-logod-thumb" style="${ev.logoDirUrl ? `background-image:url('${escapeHtml(ev.logoDirUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
+                <small>400 × 200 px · PNG/JPG · Máx. 1 MB</small>
+                <input id="cert-logod-file" class="img-check" data-target="cert-logod-info" data-thumb="cert-logod-thumb" data-maxmb="1" type="file" accept="image/png,image/jpeg,image/webp">
+                <span id="cert-logod-info" class="upload-info"></span>
+              </label>
+            </div>
+          </div>
+
           <label class="lbl">Assinatura (PNG transparente — upload Cloudinary)</label>
           <label class="drop sm">
             <div class="prev ${ev.assinaturaUrl ? 'on' : ''}" id="cert-sig-thumb" style="${ev.assinaturaUrl ? `background-image:url('${escapeHtml(ev.assinaturaUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
@@ -663,8 +804,13 @@ function vOrg() {
         <div class="card">
           <h3 class="h3" style="margin-top:0">${ic('award')}Prévia A4 paisagem</h3>
           <div class="a4">
+            <div class="a4-logos">
+              <div>${ev.logoEsqUrl ? `<img src="${escapeHtml(ev.logoEsqUrl)}" alt="Logo esquerda">` : ''}</div>
+              <div>${ev.logoDirUrl ? `<img src="${escapeHtml(ev.logoDirUrl)}" alt="Logo direita">` : ''}</div>
+            </div>
             <b>CERTIFICADO</b>
             <div class="a4-body" id="cert-prev">${escapeHtml(previa)}</div>
+            ${ev.assinaturaUrl ? `<img class="a4-sig-img" src="${escapeHtml(ev.assinaturaUrl)}" alt="Assinatura">` : ''}
             <div class="a4-sig">${escapeHtml(ev.signatarioNome || 'Coordenação HOLOC')}<small>${escapeHtml(ev.signatarioCargo || 'HOLOC / UFMA')}</small></div>
             <div class="seal">${ic('award')}</div>
           </div>
@@ -690,6 +836,8 @@ function vOrg() {
     <div class="subtabs">
       ${subBtn('cfg', 'Configurações')}
       ${subBtn('por', 'Inscritos & Portaria')}
+      ${ev.temCoffeeBreak ? subBtn('cof', 'Coffee Break') : ''}
+      ${subBtn('equ', 'Equipe')}
       ${subBtn('sor', 'Sorteio')}
       ${subBtn('cer', 'Certificados')}
       ${subBtn('exp', 'Exportar')}
@@ -794,15 +942,31 @@ function vAdmin() {
 }
 
 function pintarQrCodes() {
-  if (!window.QRCode) return;
   document.querySelectorAll('[data-qr]').forEach((box) => {
-    const code = box.dataset.qr;
+    const code = (box.dataset.qr || '').trim();
     if (!code || box.dataset.rendered === '1') return;
     box.dataset.rendered = '1';
-    const canvas = document.createElement('canvas');
-    window.QRCode.toCanvas(canvas, code, { width: 142, margin: 1 }, (err) => {
-      if (!err) box.appendChild(canvas);
-    });
+    box.innerHTML = '';
+    try {
+      if (typeof window.QRCode === 'function') {
+        new window.QRCode(box, { text: code, width: 140, height: 140, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel?.M ?? 0 });
+        return;
+      }
+      if (window.QRCode?.toCanvas) {
+        const canvas = document.createElement('canvas');
+        window.QRCode.toCanvas(canvas, code, { width: 140, margin: 1 }, (err) => {
+          if (!err) box.appendChild(canvas);
+        });
+        return;
+      }
+    } catch {}
+    // Fallback garantido caso o CDN esteja bloqueado/lento
+    const img = document.createElement('img');
+    img.alt = `QR Code ${code}`;
+    img.width = 140;
+    img.height = 140;
+    img.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(code)}`;
+    box.appendChild(img);
   });
 }
 
@@ -843,7 +1007,7 @@ function render() {
     $('#auth').innerHTML = `<button class="avatar" type="button" data-a="tab" data-t="perfil" aria-label="${escapeHtml(nome)}">${foto}</button>`;
   }
 
-  $('#fcats').textContent = CATEGORIAS.slice(1).join(' · ');
+  $('#fcats').textContent = CATEGORIAS.slice(1).filter((c) => c !== 'Com Coffee Break').join(' · ');
   $('#app-version').textContent = APP_VERSION;
   renderViewOnly();
 }
@@ -882,6 +1046,20 @@ function openEventoModal(id) {
         <div class="m-desc">
           <h4>Sobre o evento</h4>
           <p>${escapeHtml(ev.descricao || 'Sem descrição adicional.')}</p>
+          ${(() => {
+            const embed = obterUrlEmbedMapa(ev);
+            const linkExterno = ev.mapsUrl || (ev.local ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.local)}` : '');
+            if (!embed && !linkExterno) return '';
+            return `
+              <div class="map-card">
+                ${embed ? `<iframe src="${escapeHtml(embed)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa do local"></iframe>` : ''}
+                <div class="map-card-foot">
+                  <span class="soft">${ic('pin')} ${escapeHtml(ev.local || 'Ver no mapa')}</span>
+                  ${linkExterno ? `<a class="btn btn-g" href="${escapeHtml(linkExterno)}" target="_blank" rel="noopener noreferrer">${ic('map')}Abrir no Google Maps</a>` : ''}
+                </div>
+              </div>
+            `;
+          })()}
         </div>
         <aside class="m-side">
           <div class="meta col">
@@ -934,6 +1112,7 @@ function openCriarEventoModal() {
           <label class="f">Data e hora do evento<input class="inp" name="dataInicio" type="datetime-local" required></label>
           <label class="f">Encerramento das inscrições (opcional)<input class="inp" name="inscricoesEncerramEm" type="datetime-local"></label>
           <label class="f full">Local<input class="inp" name="local" required placeholder="Ex.: Auditório Central · UFMA"></label>
+          <label class="f full">Link do Google Maps (opcional)<input class="inp" name="mapsUrl" type="url" placeholder="https://maps.app.goo.gl/... ou google.com/maps/..."></label>
           <label class="f full">Descrição<textarea class="inp" name="descricao" rows="3" placeholder="Conte sobre o evento, programação e público-alvo"></textarea></label>
         </div>
 
@@ -1008,13 +1187,53 @@ function openValidarCertModal(codigoInicial = '') {
   if (codigoInicial) ACTIONS['chk-cert']();
 }
 
+function openSorteioCfgModal() {
+  const ev = getEventoPorId(state.orgEventoId);
+  if (!ev) return;
+  const premiosTxt = (Array.isArray(ev.premiosSorteio) ? ev.premiosSorteio : []).join('\n');
+  const lastHash = ev.sorteios?.length ? ev.sorteios[ev.sorteios.length - 1].sha256 : '';
+  openModal(`
+    <form id="form-sorteio-cfg" class="sheet sm">
+      ${closeBtnHtml}
+      <div class="m-pad">
+        <h2>Configurações do Sorteio</h2>
+        <div class="stack-sm">
+          <label class="tg" style="margin:0"><input name="apenasPresentes" type="checkbox" ${state.sorteioApenasPresentes ? 'checked' : ''}><i></i>Apenas presentes</label>
+          <label class="tg" style="margin:0"><input name="semRepetir" type="checkbox" ${state.sorteioSemRepetir ? 'checked' : ''}><i></i>Não repetir quem já foi sorteado</label>
+          <label class="f">Prêmio da vez (opcional)<input class="inp" name="premioAtual" value="${escapeHtml(state.sorteioPremioAtual)}" placeholder="Ex.: Kit HOLOC"></label>
+          <label class="f">Lista de prêmios (1 por linha)<textarea class="inp" name="premiosLista" rows="3" placeholder="Kit HOLOC&#10;Livro de Hospitalidade&#10;Vale-brinde">${escapeHtml(premiosTxt)}</textarea></label>
+          ${lastHash ? `<code class="hash" style="margin:4px 0">Último SHA-256: ${escapeHtml(lastHash)}</code>` : ''}
+          <button class="btn btn-p full" type="submit">Aplicar configurações</button>
+          ${ev.sorteios?.length ? `<button class="btn btn-d full" type="button" data-a="clear-sorteios">Limpar histórico de sorteios</button>` : ''}
+        </div>
+      </div>
+    </form>
+  `);
+}
+
+function openExcluirContaModal() {
+  openModal(`
+    <form id="form-del-account" class="sheet sm">
+      ${closeBtnHtml}
+      <div class="m-pad">
+        <h2>Excluir minha conta</h2>
+        <p class="soft" style="margin-bottom:14px">Isso apaga permanentemente seu perfil (nome, e-mail, foto, CPF/matrícula), suas inscrições nos eventos e sua conta de acesso. Certificados já emitidos mantêm apenas o código público de autenticidade.</p>
+        <div class="stack-sm">
+          <label class="f">Digite <b>EXCLUIR</b> para confirmar<input class="inp" name="confirma" required placeholder="EXCLUIR"></label>
+          <button class="btn btn-d full" type="submit">Excluir permanentemente</button>
+        </div>
+      </div>
+    </form>
+  `);
+}
+
 function openLgpdModal() {
   openModal(`
     <div class="sheet sm">
       ${closeBtnHtml}
       <div class="m-pad">
         <h2>Privacidade e LGPD</h2>
-        <p class="soft" style="margin-bottom:18px">Seus dados do Login Google (nome, e-mail e foto) e CPF/matrícula são utilizados exclusivamente para credenciamento, controle de presença, Coffee Break e emissão/validação pública de certificados do HOLOC / UFMA.</p>
+        <p class="soft" style="margin-bottom:18px">Seus dados do Login Google (nome, e-mail e foto) e CPF/matrícula são utilizados exclusivamente para credenciamento, controle de presença, Coffee Break e emissão/validação pública de certificados do HOLOC / UFMA. Você pode editar ou excluir completamente sua conta e seus dados a qualquer momento em <b>Meu Perfil → Excluir conta</b>.</p>
         <button class="btn btn-g full" type="button" data-a="close-btn">Fechar</button>
       </div>
     </div>
@@ -1035,6 +1254,23 @@ const ACTIONS = {
   focus: () => { state.tab = 'eventos'; render(); $('#q').focus(); },
   create: () => (!state.user ? toast('Entre com Google para criar um evento.') : openCriarEventoModal()),
   'edit-perfil': openEditarPerfilModal,
+  'del-account': openExcluirContaModal,
+  'open-sorteio-cfg': openSorteioCfgModal,
+  'clear-sorteios': async () => {
+    if (!window.confirm('Limpar todo o histórico de sorteios deste evento?')) return;
+    await limparSorteiosEvento(state.orgEventoId);
+    closeModal();
+    toast('Histórico de sorteios limpo.');
+    await recarregarDados();
+  },
+  'toggle-cb-release': async (d) => {
+    const ev = getEventoPorId(d.id);
+    if (!ev) return;
+    const novo = !ev.coffeeBreakLiberado;
+    await atualizarInfoEvento(d.id, { coffeeBreakLiberado: novo });
+    toast(novo ? 'Coffee Break liberado!' : 'Retirada travada.');
+    await recarregarDados();
+  },
   walkin: openWalkinModal,
   valid: () => openValidarCertModal(''),
   lgpd: openLgpdModal,
@@ -1076,9 +1312,10 @@ const ACTIONS = {
   },
   mode: (d) => { state.portariaMode = d.m; renderViewOnly(); },
   'validar-uid': async (d) => {
+    const modo = d.mode || state.portariaMode;
     const p = state.orgInscritos.find((x) => (x.uid || x.id) === d.uid);
     if (!p) return flash('r', 'Ingresso não encontrado');
-    if (state.portariaMode === 'Entrada') {
+    if (modo === 'Entrada') {
       if (p.presente) return flash('y', `Já entrou às ${formatarHoraCurta(p.checkinEm)}`);
       if (!navigator.onLine) {
         const q = getPendingQueue(); q.push({ tipo: 'entrada', eventoId: state.orgEventoId, uid: p.uid || p.id });
@@ -1097,7 +1334,9 @@ const ACTIONS = {
       flash('g', `Coffee liberado: ${p.nome}`);
     }
   },
-  'open-qr': () => {
+  'open-qr': (d) => {
+    const modo = d.mode || (state.orgSub === 'cof' ? 'Coffee Break' : 'Entrada');
+    state.portariaMode = modo;
     if (!window.Html5Qrcode) return toast('Leitor QR carregando, tente novamente.');
     const target = $('#qr-reader');
     if (!target) return;
@@ -1107,19 +1346,27 @@ const ACTIONS = {
     scanner.start(
       { facingMode: 'environment' }, { fps: 10, qrbox: { width: 220, height: 220 } },
       (decodedText) => {
-        const hit = state.orgInscritos.find((p) => p.tokenQr === decodedText.trim());
+        const code = decodedText.trim().toUpperCase();
+        const hit = state.orgInscritos.find((p) => String(p.tokenQr || '').toUpperCase() === code);
         if (!hit) return flash('r', 'QR inválido neste evento');
-        ACTIONS['validar-uid']({ uid: hit.uid || hit.id });
+        ACTIONS['validar-uid']({ uid: hit.uid || hit.id, mode: modo });
       }, () => {}
     ).catch(() => { pararScanner(); toast('Não foi possível abrir a câmera.'); });
   },
   draw: async () => {
-    const apenasPres = $('#sor-presentes')?.checked !== false;
-    const pool = state.orgInscritos.filter((p) => !apenasPres || p.presente);
+    const ev = getEventoPorId(state.orgEventoId);
+    const jaSorteados = new Set((ev?.sorteios || []).map((s) => s.vencedorUid));
+    const pool = state.orgInscritos.filter((p) => {
+      if (state.sorteioApenasPresentes && !p.presente) return false;
+      if (state.sorteioSemRepetir && jaSorteados.has(p.uid || p.id)) return false;
+      return true;
+    });
     const stage = $('#stage');
-    if (!pool.length) return toast('Nenhum participante elegível para o sorteio.');
+    if (!pool.length) return toast('Nenhum participante elegível (verifique as opções na engrenagem).');
     const idx = sortearIndiceSeguro(pool.length);
     const vencedor = pool[idx];
+    const premiosLista = Array.isArray(ev?.premiosSorteio) ? ev.premiosSorteio : [];
+    const premio = state.sorteioPremioAtual || premiosLista[0] || '';
     let n = 0; let delay = 50;
     stage.classList.remove('win');
     const step = async () => {
@@ -1131,9 +1378,10 @@ const ACTIONS = {
         stage.classList.add('win');
         dispararConfete();
         const ts = new Date().toISOString();
-        const sha256 = await calcularSha256(JSON.stringify({ eventoId: state.orgEventoId, vencedor: vencedor.nome, ts, total: pool.length }));
-        await salvarSorteio(state.orgEventoId, { vencedorNome: vencedor.nome, vencedorUid: vencedor.uid || vencedor.id, total: pool.length, ts, sha256 });
-        if ($('#hash')) $('#hash').textContent = `SHA-256: ${sha256}`;
+        const sha256 = await calcularSha256(JSON.stringify({ eventoId: state.orgEventoId, vencedor: vencedor.nome, premio, ts, total: pool.length }));
+        await salvarSorteio(state.orgEventoId, { vencedorNome: vencedor.nome, vencedorUid: vencedor.uid || vencedor.id, premio, total: pool.length, ts, sha256 });
+        state.sorteioPremioAtual = '';
+        await recarregarDados();
       }
     };
     step();
@@ -1155,10 +1403,16 @@ const ACTIONS = {
     const ev = getEventoPorId(state.orgEventoId);
     if (!ev) return;
     let assinaturaUrl = ev.assinaturaUrl || '';
+    let logoEsqUrl = ev.logoEsqUrl || '';
+    let logoDirUrl = ev.logoDirUrl || '';
     const file = $('#cert-sig-file')?.files?.[0];
+    const fE = $('#cert-logoe-file')?.files?.[0];
+    const fD = $('#cert-logod-file')?.files?.[0];
+    if (fE) { toast('Enviando logo esquerda…'); logoEsqUrl = (await uploadImagemCloudinary(fE)).secureUrl; }
+    if (fD) { toast('Enviando logo direita…'); logoDirUrl = (await uploadImagemCloudinary(fD)).secureUrl; }
     if (file) { toast('Enviando assinatura…'); assinaturaUrl = (await uploadImagemCloudinary(file)).secureUrl; }
     await atualizarTipoCertificado(ev.id, state.certPapel, { ativo: true, horas: Number($('#cert-horas')?.value) || 4, texto: $('#cert-texto')?.value || TEXTO_CERT_PADRAO });
-    await atualizarInfoEvento(ev.id, { assinaturaUrl, signatarioNome: $('#cert-sig-nome')?.value || '', signatarioCargo: $('#cert-sig-cargo')?.value || '' });
+    await atualizarInfoEvento(ev.id, { assinaturaUrl, logoEsqUrl, logoDirUrl, signatarioNome: $('#cert-sig-nome')?.value || '', signatarioCargo: $('#cert-sig-cargo')?.value || '' });
     toast('Modelo de certificado salvo!');
     await recarregarDados();
   },
@@ -1173,7 +1427,7 @@ const ACTIONS = {
       }),
       signatarioNome: $('#cert-sig-nome')?.value || ev.signatarioNome,
       signatarioCargo: $('#cert-sig-cargo')?.value || ev.signatarioCargo,
-      assinaturaUrl: ev.assinaturaUrl, codigoValidacao: 'TESTE-PREVIA'
+      assinaturaUrl: ev.assinaturaUrl, logoEsqUrl: ev.logoEsqUrl, logoDirUrl: ev.logoDirUrl, codigoValidacao: 'TESTE-PREVIA'
     });
   },
   'emit-certs': async () => {
@@ -1196,7 +1450,7 @@ const ACTIONS = {
         local: evento.local || 'UFMA — São Luís, MA', funcao: PAPEIS_CERT[papelKey]?.label || 'Participante'
       }),
       signatarioNome: evento.signatarioNome, signatarioCargo: evento.signatarioCargo,
-      assinaturaUrl: evento.assinaturaUrl, codigoValidacao: inscricao.codigoCertificado || 'HOL-VALIDACAO'
+      assinaturaUrl: evento.assinaturaUrl, logoEsqUrl: evento.logoEsqUrl, logoDirUrl: evento.logoDirUrl, codigoValidacao: inscricao.codigoCertificado || 'HOL-VALIDACAO'
     });
   },
   'exp-csv': () => { const ev = getEventoPorId(state.orgEventoId); if (ev) exportarInscritosCSV(ev, state.orgInscritos); },
@@ -1272,7 +1526,7 @@ document.addEventListener('submit', async (e) => {
       if (file) { toast('Enviando banner…'); bannerUrl = (await uploadImagemCloudinary(file)).secureUrl; }
       await criarNovoEvento({
         titulo: fd.get('titulo'), categoria: fd.get('categoria'), dataInicio: fd.get('dataInicio'),
-        inscricoesEncerramEm: fd.get('inscricoesEncerramEm'), local: fd.get('local'),
+        inscricoesEncerramEm: fd.get('inscricoesEncerramEm'), local: fd.get('local'), mapsUrl: fd.get('mapsUrl'),
         vagasMaximas: fd.get('vagasMaximas'), descricao: fd.get('descricao'),
         temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), bannerUrl
       }, state.user, state.papel);
@@ -1292,7 +1546,7 @@ document.addEventListener('submit', async (e) => {
       if (file) { toast('Enviando banner…'); bannerUrl = (await uploadImagemCloudinary(file)).secureUrl; }
       await atualizarInfoEvento(state.orgEventoId, {
         titulo: fd.get('titulo'), dataInicio: fd.get('dataInicio'), inscricoesEncerramEm: fd.get('inscricoesEncerramEm') || '',
-        vagasMaximas: Number(fd.get('vagasMaximas')) || 0, local: fd.get('local'), descricao: fd.get('descricao'),
+        vagasMaximas: Number(fd.get('vagasMaximas')) || 0, local: fd.get('local'), mapsUrl: String(fd.get('mapsUrl') || '').trim(), descricao: fd.get('descricao'),
         bannerUrl, inscricoesAbertas: Boolean(fd.get('inscricoesAbertas')),
         temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), coffeeBreakLiberado: Boolean(fd.get('coffeeBreakLiberado'))
       });
@@ -1302,6 +1556,40 @@ document.addEventListener('submit', async (e) => {
       const fd = new FormData(f);
       await cadastrarNaPortaria(state.orgEventoId, { nome: fd.get('nome'), email: fd.get('email'), documento: fd.get('documento') });
       closeModal(); flash('g', 'Presença registrada na portaria!');
+    } else if (f.id === 'form-quick-entrada' || f.id === 'form-quick-coffee') {
+      const modo = f.id === 'form-quick-coffee' ? 'Coffee Break' : 'Entrada';
+      const inp = f.querySelector('input');
+      const raw = String(inp?.value || '').trim().toLowerCase();
+      if (!raw) return toast('Digite o código QR, CPF ou matrícula.');
+      const clean = raw.replace(/[.\-\s]/g, '');
+      const hit = state.orgInscritos.find((p) =>
+        String(p.tokenQr || '').toLowerCase() === raw ||
+        String(p.documento || '').toLowerCase().replace(/[.\-\s]/g, '') === clean ||
+        String(p.email || '').toLowerCase() === raw
+      );
+      if (!hit) return flash('r', 'Código/CPF não encontrado');
+      if (inp) inp.value = '';
+      await ACTIONS['validar-uid']({ uid: hit.uid || hit.id, mode: modo });
+    } else if (f.id === 'form-sorteio-cfg') {
+      const fd = new FormData(f);
+      state.sorteioApenasPresentes = Boolean(fd.get('apenasPresentes'));
+      state.sorteioSemRepetir = Boolean(fd.get('semRepetir'));
+      state.sorteioPremioAtual = String(fd.get('premioAtual') || '').trim();
+      const premiosSorteio = String(fd.get('premiosLista') || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      await atualizarInfoEvento(state.orgEventoId, { premiosSorteio });
+      closeModal();
+      toast('Configurações do sorteio salvas!');
+      await recarregarDados();
+    } else if (f.id === 'form-del-account') {
+      const fd = new FormData(f);
+      if (String(fd.get('confirma') || '').trim().toUpperCase() !== 'EXCLUIR') {
+        return toast('Digite EXCLUIR para confirmar.');
+      }
+      await excluirMinhaContaCompleta(state.user, state.eventos);
+      state.user = null; state.perfil = null; state.papel = 'participante'; state.tab = 'eventos';
+      closeModal();
+      toast('Sua conta e seus dados foram excluídos.');
+      await recarregarDados();
     }
   } catch (err) { toast(err?.message || 'Erro ao salvar.'); }
 });
@@ -1315,6 +1603,12 @@ document.addEventListener('input', (e) => {
   } else if (e.target.id === 'admin-busca') {
     state.adminBusca = e.target.value; renderViewOnly();
     const inp = $('#admin-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  } else if (e.target.id === 'coffee-busca') {
+    state.coffeeBusca = e.target.value; renderViewOnly();
+    const inp = $('#coffee-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  } else if (e.target.id === 'equipe-busca') {
+    state.equipeBusca = e.target.value; renderViewOnly();
+    const inp = $('#equipe-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   } else if (e.target.id === 'cert-texto') {
     const ev = getEventoPorId(state.orgEventoId);
     const val = e.target.value;
@@ -1343,6 +1637,11 @@ document.addEventListener('change', async (e) => {
   } else if (e.target.classList.contains('sel-user-role')) {
     await definirPapelUsuario(e.target.dataset.uid, e.target.value);
     toast('Papel do usuário atualizado!');
+  } else if (e.target.classList.contains('tog-equipe-acesso')) {
+    const permitido = e.target.checked;
+    await definirAcessoEquipeEvento(state.orgEventoId, e.target.dataset.uid, permitido);
+    toast(permitido ? 'Acesso à aba Organização liberado!' : 'Acesso revogado.');
+    await recarregarDados();
   } else if (e.target.classList.contains('img-check')) {
     const out = document.getElementById(e.target.dataset.target || '');
     const thumb = document.getElementById(e.target.dataset.thumb || '');

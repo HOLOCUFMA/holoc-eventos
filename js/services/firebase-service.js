@@ -17,7 +17,9 @@ import {
 import {
   signInWithPopup,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  deleteUser,
+  reauthenticateWithPopup
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   db,
@@ -103,20 +105,63 @@ export async function carregarEventosTodos() {
   }));
 }
 
-export async function carregarMeusEventosInscritos(uid, eventos) {
+export async function carregarMeusEventosInscritos(uid, eventos, email = '') {
   if (!uid || !Array.isArray(eventos) || !eventos.length) return [];
+  const emailLow = String(email || '').trim().toLowerCase();
   const resultados = [];
   for (const ev of eventos) {
     try {
       const snap = await get(ref(db, `${FIREBASE_PATHS.eventos}/${ev.id}/inscricoes/${uid}`));
       if (snap.exists()) {
         resultados.push({ evento: ev, inscricao: { id: uid, ...snap.val() } });
+        continue;
+      }
+      if (emailLow) {
+        const allSnap = await get(ref(db, `${FIREBASE_PATHS.eventos}/${ev.id}/inscricoes`));
+        if (allSnap.exists()) {
+          const all = allSnap.val() || {};
+          const match = Object.entries(all).find(([, v]) => String(v?.email || '').trim().toLowerCase() === emailLow);
+          if (match) {
+            resultados.push({ evento: ev, inscricao: { id: match[0], ...match[1], vinculadoPorEmail: true } });
+          }
+        }
       }
     } catch {
       // ignora caso sem permissão de leitura
     }
   }
   return resultados;
+}
+
+export async function definirAcessoEquipeEvento(eventoId, uid, permitido) {
+  const r = ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/info/equipe/${uid}`);
+  if (permitido) await set(r, true);
+  else await remove(r);
+}
+
+export async function limparSorteiosEvento(eventoId) {
+  await remove(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/sorteios`));
+}
+
+export async function excluirMinhaContaCompleta(user, eventos) {
+  if (!user?.uid) throw new Error('Usuário não autenticado.');
+  const uid = user.uid;
+  const updates = {};
+  updates[`${FIREBASE_PATHS.usuarios}/${uid}`] = null;
+  for (const ev of eventos || []) {
+    updates[`${FIREBASE_PATHS.eventos}/${ev.id}/inscricoes/${uid}`] = null;
+  }
+  await update(ref(db), updates);
+  try {
+    await deleteUser(user);
+  } catch (err) {
+    if (err?.code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await deleteUser(user);
+    } else {
+      throw err;
+    }
+  }
 }
 
 export async function criarNovoEvento(dados, user, papel) {
@@ -131,6 +176,7 @@ export async function criarNovoEvento(dados, user, papel) {
     dataInicio: String(dados.dataInicio || '').trim(),
     inscricoesEncerramEm: String(dados.inscricoesEncerramEm || '').trim(),
     local: String(dados.local || '').trim(),
+    mapsUrl: String(dados.mapsUrl || '').trim(),
     bannerUrl: String(dados.bannerUrl || '').trim(),
     vagasMaximas: Math.max(0, Number(dados.vagasMaximas) || 0),
     temCoffeeBreak: Boolean(dados.temCoffeeBreak),
