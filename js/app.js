@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.1 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.2 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Arquivo: js/app.js
  * ==========================================================================
  */
@@ -83,7 +83,10 @@ const state = {
   portariaBusca: '',
   certPapel: 'participante',
   scannerInstance: null,
-  countdownTimer: null
+  countdownTimer: null,
+  adminOwnerFilter: 'todos',
+  adminStatusFilter: 'todos',
+  adminBusca: ''
 };
 
 const OFFLINE_QUEUE_KEY = 'holoc_eventos_v2_pending_sync';
@@ -165,7 +168,7 @@ function eventosPendentes() {
 function eventosGerenciaveis() {
   if (state.papel === 'super_admin') return state.eventos;
   if (!state.user) return [];
-  return state.eventos.filter((e) => e.ownerUid === state.user.uid);
+  return state.eventos.filter((e) => e.ownerUid === state.user.uid && !e.arquivado);
 }
 
 function getEventoPorId(id) {
@@ -424,7 +427,7 @@ function vPerfil() {
                   : '';
 
                 return `
-                  <div class="panel" style="background:var(--surface-input)">
+                  <div class="ticket-card">
                     <b>${escapeHtml(evento.titulo)}</b>
                     <small>${escapeHtml(formatarDataEventoCurta(evento.dataInicio))} · ${escapeHtml(evento.local || 'UFMA')}</small>
                     <div class="qr" data-qr="${escapeHtml(inscricao.tokenQr || '')}"></div>
@@ -469,7 +472,7 @@ function vPerfil() {
                     publicado: ['gr', 'Publicado'],
                     ajustes_solicitados: ['rd', 'Ajustes solicitados']
                   };
-                  const [cls, lbl] = stMap[ev.status] || ['', ev.status];
+                  const [cls, lbl] = ev.arquivado ? ['arch', 'Arquivado'] : (stMap[ev.status] || ['', ev.status]);
                   return `
                     <div class="li">
                       <span>
@@ -517,14 +520,27 @@ function vOrg() {
         <label class="lbl">Descrição<textarea name="descricao" rows="4">${escapeHtml(ev.descricao || '')}</textarea></label>
         <label class="lbl">Encerramento das inscrições (opcional — se vazio, usa a data do evento)<input name="inscricoesEncerramEm" type="datetime-local" value="${escapeHtml(ev.inscricoesEncerramEm || '')}"></label>
         <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)
-          <input id="org-banner-file" class="img-check" data-target="org-banner-info" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-          <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (proporção 16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b> (ideal abaixo de 500 KB).</span>
-          <span id="org-banner-info" class="upload-preview-info"></span>
+          <div class="dropzone">
+            <div class="dropzone-thumb" id="org-banner-thumb" style="${ev.bannerUrl ? `background-image:url('${escapeHtml(otimizarUrlCloudinary(ev.bannerUrl, 400))}')` : ''}">${ev.bannerUrl ? '' : '16:9'}</div>
+            <div class="stack" style="gap:4px">
+              <input id="org-banner-file" class="img-check" data-target="org-banner-info" data-thumb="org-banner-thumb" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+              <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b>.</span>
+              <span id="org-banner-info" class="upload-preview-info"></span>
+            </div>
+          </div>
         </label>
         <label class="tog"><input name="inscricoesAbertas" type="checkbox" ${ev.inscricoesAbertas !== false ? 'checked' : ''}> Inscrições abertas</label>
         <label class="tog"><input name="temCoffeeBreak" type="checkbox" ${ev.temCoffeeBreak ? 'checked' : ''}> Este evento tem Coffee Break</label>
         <label class="tog"><input name="coffeeBreakLiberado" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''}> Liberar retirada do Coffee Break agora</label>
         <button class="btn" type="submit">Salvar alterações</button>
+        <div class="danger-zone">
+          <h4>Encerrar ou remover evento</h4>
+          <small class="mut"><b>Arquivar</b> tira o evento da vitrine e encerra seu acesso (a aba Organização some se este for seu último evento ativo), mas mantém o download dos certificados e o acesso do HOLOC. <b>Excluir</b> apaga permanentemente para todos.</small>
+          <div class="row" style="justify-content:flex-start">
+            <button class="btn ghost sm" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ev.arquivado ? 'Desarquivar evento' : 'Arquivar evento'}</button>
+            <button class="btn rd sm" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">Excluir evento</button>
+          </div>
+        </div>
       </form>
     `;
   } else if (state.orgSub === 'por') {
@@ -641,9 +657,14 @@ function vOrg() {
           <div id="cert-warn">${faltando.map((p) => `<span class="badge am">⚠ Falta {${p}}</span>`).join(' ')}</div>
           <small class="mut">Você pode configurar um texto e carga horária diferentes para <b>cada função</b> — basta trocar no seletor acima e clicar em <b>Salvar modelo</b>. Para escolher quem recebe cada tipo, vá em <b>Inscritos &amp; Portaria</b>.</small>
           <label class="lbl">Assinatura (PNG transparente — upload Cloudinary)
-            <input id="cert-sig-file" class="img-check" data-target="cert-sig-info" data-maxmb="1" type="file" accept="image/png">
-            <span class="upload-hint">Recomendado: <b>600 × 200 px</b> · PNG com fundo transparente · Máx. <b>1 MB</b>.</span>
-            <span id="cert-sig-info" class="upload-preview-info"></span>
+            <div class="dropzone">
+              <div class="dropzone-thumb sig" id="cert-sig-thumb" style="${ev.assinaturaUrl ? `background-image:url('${escapeHtml(ev.assinaturaUrl)}')` : ''}">${ev.assinaturaUrl ? '' : 'PNG'}</div>
+              <div class="stack" style="gap:4px">
+                <input id="cert-sig-file" class="img-check" data-target="cert-sig-info" data-thumb="cert-sig-thumb" data-maxmb="1" type="file" accept="image/png">
+                <span class="upload-hint">Recomendado: <b>600 × 200 px</b> · PNG transparente · Máx. <b>1 MB</b>.</span>
+                <span id="cert-sig-info" class="upload-preview-info"></span>
+              </div>
+            </div>
           </label>
           <div class="cols">
             <label class="lbl">Nome de quem assina<input id="cert-sig-nome" value="${escapeHtml(ev.signatarioNome || '')}"></label>
@@ -737,23 +758,51 @@ function vAdmin() {
         }
       </div>
 
-      <div class="panel">
+      <div class="panel" id="admin-eventos-panel">
         <h3>Todos os eventos (${state.eventos.length})</h3>
-        ${
-          state.eventos
+        <div class="filter-bar">
+          <input id="admin-busca" placeholder="Buscar por título ou e-mail da criadora..." value="${escapeHtml(state.adminBusca)}">
+          <select id="admin-owner-filter">
+            <option value="todos">Todas as contas</option>
+            ${[...new Map(state.eventos.filter((e) => e.ownerUid).map((e) => [e.ownerUid, e.ownerEmail || e.ownerUid])).entries()]
+              .map(([uid, email]) => `<option value="${escapeHtml(uid)}" ${state.adminOwnerFilter === uid ? 'selected' : ''}>${escapeHtml(email)}</option>`)
+              .join('')}
+          </select>
+          <select id="admin-status-filter">
+            <option value="todos" ${state.adminStatusFilter === 'todos' ? 'selected' : ''}>Todos os status</option>
+            <option value="publicado" ${state.adminStatusFilter === 'publicado' ? 'selected' : ''}>Publicados</option>
+            <option value="pendente_aprovacao" ${state.adminStatusFilter === 'pendente_aprovacao' ? 'selected' : ''}>Pendentes</option>
+            <option value="arquivado" ${state.adminStatusFilter === 'arquivado' ? 'selected' : ''}>Arquivados</option>
+          </select>
+        </div>
+        ${(() => {
+          const termo = state.adminBusca.trim().toLowerCase();
+          const filtrados = state.eventos.filter((ev) => {
+            const ownerOk = state.adminOwnerFilter === 'todos' || ev.ownerUid === state.adminOwnerFilter;
+            const stOk =
+              state.adminStatusFilter === 'todos' ||
+              (state.adminStatusFilter === 'arquivado' ? Boolean(ev.arquivado) : (!ev.arquivado && ev.status === state.adminStatusFilter));
+            const txtOk = !termo || `${ev.titulo || ''} ${ev.ownerEmail || ''}`.toLowerCase().includes(termo);
+            return ownerOk && stOk && txtOk;
+          });
+          return filtrados
             .map(
               (ev) => `
               <div class="li">
-                <span><b>${escapeHtml(ev.titulo)}</b><br><small>${escapeHtml(ev.status || 'publicado')}</small></span>
+                <span>
+                  <b>${escapeHtml(ev.titulo)}</b> ${ev.arquivado ? '<span class="badge arch">Arquivado</span>' : ''}
+                  <br><small>${escapeHtml(ev.ownerEmail || 'sem conta')} · ${escapeHtml(ev.status || 'publicado')}</small>
+                </span>
                 <div class="row">
                   <button class="btn ghost sm" type="button" data-a="toggle-dest" data-id="${escapeHtml(ev.id)}">${ev.destaque ? '★ Destaque' : 'Destacar'}</button>
+                  <button class="btn ghost sm" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ev.arquivado ? 'Desarquivar' : 'Arquivar'}</button>
                   <button class="btn rd sm" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">Excluir</button>
                 </div>
               </div>
             `
             )
-            .join('') || '<small class="mut">Nenhum evento cadastrado.</small>'
-        }
+            .join('') || '<small class="mut">Nenhum evento encontrado para este filtro.</small>';
+        })()}
       </div>
 
       <div class="panel">
@@ -761,16 +810,25 @@ function vAdmin() {
         ${
           state.usuariosAdmin
             .map(
-              (u) => `
+              (u) => {
+                const qtdCriados = state.eventos.filter((e) => e.ownerUid === u.uid).length;
+                return `
               <div class="li">
-                <span>${escapeHtml(u.nome)}<br><small>${escapeHtml(u.email)}</small></span>
-                <select class="sel-user-role" data-uid="${escapeHtml(u.uid)}" style="width:auto">
-                  ${['participante', 'organizer', 'super_admin']
-                    .map((r) => `<option value="${r}" ${u.papel === r ? 'selected' : ''}>${r}</option>`)
-                    .join('')}
-                </select>
+                <span>
+                  ${escapeHtml(u.nome)}
+                  <br><small>${escapeHtml(u.email)} · ${qtdCriados} evento(s) criado(s)</small>
+                </span>
+                <div class="row">
+                  ${qtdCriados > 0 ? `<button class="btn ghost sm" type="button" data-a="filter-owner" data-uid="${escapeHtml(u.uid)}">Ver eventos</button>` : ''}
+                  <select class="sel-user-role" data-uid="${escapeHtml(u.uid)}" style="width:auto">
+                    ${['participante', 'organizer', 'super_admin']
+                      .map((r) => `<option value="${r}" ${u.papel === r ? 'selected' : ''}>${r}</option>`)
+                      .join('')}
+                  </select>
+                </div>
               </div>
-            `
+            `;
+              }
             )
             .join('') || '<small class="mut">Nenhum usuário listado.</small>'
         }
@@ -893,6 +951,8 @@ function openEventoModal(id) {
   const alvoCountdown = ev.inscricoesEncerramEm || ev.dataInicio || '';
   const cntInit = formatarContagemRegressiva(alvoCountdown);
   const encerradoTempo = cntInit.ended;
+  const alvoMs = alvoCountdown ? new Date(alvoCountdown).getTime() : 0;
+  const urgente = !encerradoTempo && alvoMs > 0 && (alvoMs - Date.now()) < 86400000;
   const fechado = ev.inscricoesAbertas === false || encerradoTempo;
 
   openModal(`
@@ -919,7 +979,7 @@ function openEventoModal(id) {
           }
           ${
             alvoCountdown && cntInit.text
-              ? `<div class="countdown-box ${cntInit.ended ? 'ended' : ''}" id="ev-countdown">
+              ? `<div class="countdown-box ${cntInit.ended ? 'ended' : urgente ? 'urgent' : ''}" id="ev-countdown">
                   <small>${ev.inscricoesEncerramEm ? 'Inscrições encerram em' : 'Início em'}</small>
                   <strong id="ev-countdown-val">${escapeHtml(cntInit.text)}</strong>
                 </div>`
@@ -971,9 +1031,14 @@ function openCriarEventoModal() {
       <label class="lbl">Vagas máximas (0 = ilimitado)<input name="vagasMaximas" type="number" min="0" value="0"></label>
       <textarea name="descricao" rows="3" placeholder="Descrição do evento"></textarea>
       <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)
-        <input id="novo-banner-file" class="img-check" data-target="novo-banner-info" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-        <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (proporção 16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b> (ideal abaixo de 500 KB).</span>
-        <span id="novo-banner-info" class="upload-preview-info"></span>
+        <div class="dropzone">
+          <div class="dropzone-thumb" id="novo-banner-thumb">16:9</div>
+          <div class="stack" style="gap:4px">
+            <input id="novo-banner-file" class="img-check" data-target="novo-banner-info" data-thumb="novo-banner-thumb" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+            <span class="upload-hint">Recomendado: <b>1280 × 720 px</b> (16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b>.</span>
+            <span id="novo-banner-info" class="upload-preview-info"></span>
+          </div>
+        </div>
       </label>
       <label class="tog"><input name="temCoffeeBreak" type="checkbox"> Este evento terá Coffee Break</label>
       <button class="btn" type="submit">${state.papel === 'super_admin' ? 'Publicar agora' : 'Enviar para aprovação do HOLOC'}</button>
@@ -1297,10 +1362,28 @@ const ACTIONS = {
     await atualizarInfoEvento(d.id, { destaque: !ev.destaque });
     await recarregarDados();
   },
+  'toggle-arch': async (d) => {
+    const ev = getEventoPorId(d.id);
+    if (!ev) return;
+    const novoEstado = !ev.arquivado;
+    const msg = novoEstado
+      ? 'Arquivar este evento? Ele sairá da vitrine pública (certificados continuam no perfil).'
+      : 'Desarquivar este evento para voltar a exibi-lo?';
+    if (!window.confirm(msg)) return;
+    await atualizarInfoEvento(d.id, { arquivado: novoEstado, ...(novoEstado ? { inscricoesAbertas: false } : {}) });
+    toast(novoEstado ? 'Evento arquivado.' : 'Evento desarquivado!');
+    await recarregarDados();
+  },
+  'filter-owner': (d) => {
+    state.adminOwnerFilter = d.uid || 'todos';
+    state.adminStatusFilter = 'todos';
+    renderViewOnly();
+    $('#admin-eventos-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
   'del-ev': async (d) => {
-    if (!window.confirm('Excluir permanentemente este evento e todas as inscrições dele?')) return;
+    if (!window.confirm('Excluir permanentemente este evento e todas as inscrições dele? Essa ação remove o evento para todos.')) return;
     await excluirEvento(d.id);
-    toast('Evento excluído.');
+    toast('Evento excluído permanentemente.');
     await recarregarDados();
   },
   'chk-cert': async () => {
@@ -1309,7 +1392,7 @@ const ACTIONS = {
     if (!out) return;
     const cert = await validarCertificadoPublico(val);
     out.innerHTML = cert
-      ? `<div class="panel fade" style="background:var(--surface-input)"><span class="badge gr">✓ Certificado Autêntico</span><p><b>${escapeHtml(cert.nome)}</b><br>${escapeHtml(cert.eventoTitulo)}<br><small>${escapeHtml(cert.funcao)} · ${escapeHtml(cert.horas)}h</small></p></div>`
+      ? `<div class="panel fade" style="background:var(--surface-input)"><span class="seal-ok">✓ Certificado Autêntico</span><p><b>${escapeHtml(cert.nome)}</b><br>${escapeHtml(cert.eventoTitulo)}<br><small>${escapeHtml(cert.funcao)} · ${escapeHtml(cert.horas)}h</small></p></div>`
       : '<span class="badge rd fade">✕ Código não encontrado</span>';
   }
 };
@@ -1418,6 +1501,11 @@ document.addEventListener('input', (e) => {
     renderViewOnly();
     const inp = $('#portaria-busca');
     if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  } else if (e.target.id === 'admin-busca') {
+    state.adminBusca = e.target.value;
+    renderViewOnly();
+    const inp = $('#admin-busca');
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   } else if (e.target.id === 'cert-texto') {
     const ev = getEventoPorId(state.orgEventoId);
     const val = e.target.value;
@@ -1453,11 +1541,18 @@ document.addEventListener('change', async (e) => {
   } else if (e.target.classList.contains('sel-papel-cert')) {
     await alterarPapelCertificadoInscrito(state.orgEventoId, e.target.dataset.uid, e.target.value);
     toast('Função atualizada!');
+  } else if (e.target.id === 'admin-owner-filter') {
+    state.adminOwnerFilter = e.target.value;
+    renderViewOnly();
+  } else if (e.target.id === 'admin-status-filter') {
+    state.adminStatusFilter = e.target.value;
+    renderViewOnly();
   } else if (e.target.classList.contains('sel-user-role')) {
     await definirPapelUsuario(e.target.dataset.uid, e.target.value);
     toast('Papel do usuário atualizado!');
   } else if (e.target.classList.contains('img-check')) {
     const out = document.getElementById(e.target.dataset.target || '');
+    const thumb = document.getElementById(e.target.dataset.thumb || '');
     const file = e.target.files?.[0];
     if (!out) return;
     if (!file) {
@@ -1472,7 +1567,10 @@ document.addEventListener('change', async (e) => {
     const img = new Image();
     img.onload = () => {
       const dims = `${img.naturalWidth} × ${img.naturalHeight} px`;
-      URL.revokeObjectURL(objUrl);
+      if (thumb) {
+        thumb.style.backgroundImage = `url('${objUrl}')`;
+        thumb.textContent = '';
+      }
       const tooBig = sizeMb > maxMb;
       out.className = `upload-preview-info ${tooBig ? 'warn' : ''}`;
       out.textContent = tooBig

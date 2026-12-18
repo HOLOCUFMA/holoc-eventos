@@ -23,7 +23,7 @@
     "eventos": {
       ".read": true,
       "$eventoId": {
-        ".write": "auth != null && root.child('roles').child(auth.uid).val() === 'super_admin'",
+        ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'super_admin' || (data.exists() && !newData.exists() && data.child('info/ownerUid').val() === auth.uid))",
         "info": {
           ".read": true,
           ".write": "auth != null && (root.child('roles').child(auth.uid).val() === 'super_admin' || (!data.exists() && newData.child('ownerUid').val() === auth.uid && newData.child('status').val() === 'pendente_aprovacao') || (data.exists() && data.child('ownerUid').val() === auth.uid && (newData.child('status').val() === 'pendente_aprovacao' || newData.child('status').val() === data.child('status').val())))",
