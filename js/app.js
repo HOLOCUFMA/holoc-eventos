@@ -301,9 +301,9 @@ function renderBadgeStatus(ev) {
   if (ev.certificadosLiberados) return ['b-info', 'Certificados liberados'];
   if (ev.isPago) {
     const preco = formatarValorBrl(ev.valorInscricao);
-    return ['c-warn', ev.temCoffeeBreak ? `${preco} · Coffee Break` : `${preco} · Certificado`];
+    return [ev.temCoffeeBreak ? 'c-warn is-coffee-mythic' : 'c-warn', ev.temCoffeeBreak ? `${preco} · Coffee Break` : `${preco} · Certificado`];
   }
-  if (ev.temCoffeeBreak) return ['c-ok', 'Gratuito · Coffee Break'];
+  if (ev.temCoffeeBreak) return ['c-ok is-coffee-mythic', 'Gratuito · Coffee Break'];
   return ['b-teal', 'Gratuito · Certificado'];
 }
 
@@ -378,7 +378,7 @@ function vEventos() {
   const renderCard = (ev, i) => {
     const [cls, lbl] = renderBadgeStatus(ev);
     return `
-      <article class="ev" style="--i:${i}" data-a="open" data-id="${escapeHtml(ev.id)}">
+      <article class="ev" data-cat="${escapeHtml(ev.categoria || '')}" style="--i:${i}" data-a="open" data-id="${escapeHtml(ev.id)}">
         <div class="ev-img">
           <i style="${bgStyle(ev)}"></i>
           <span class="chip ${cls}">${escapeHtml(lbl)}</span>
@@ -423,7 +423,7 @@ function vEventos() {
           const [cls, lbl] = renderBadgeStatus(ev);
           const resumo = String(ev.descricao || '').trim();
           return `
-            <article class="ev ev-wide" style="--i:${i}" data-a="open" data-id="${escapeHtml(ev.id)}">
+            <article class="ev ev-wide" data-cat="${escapeHtml(ev.categoria || '')}" style="--i:${i}" data-a="open" data-id="${escapeHtml(ev.id)}">
               <div class="ev-img">
                 <i style="${bgStyle(ev)}"></i>
                 <span class="chip ${cls}">${escapeHtml(lbl)}</span>
@@ -457,7 +457,7 @@ function vEventos() {
 
   return `
     ${usarHero ? `
-      <article class="hero hero-split" data-a="open" data-id="${escapeHtml(hero.id)}">
+      <article class="hero hero-split" data-cat="${escapeHtml(hero.categoria || '')}" data-a="open" data-id="${escapeHtml(hero.id)}">
         <div class="hero-c">
           <div class="hero-tags">
             <span class="badge b-teal">${hero.destaque ? 'Em destaque' : escapeHtml(hero.categoria || 'Evento')}</span>
@@ -1433,7 +1433,6 @@ function render() {
   }
 
   $('#fcats').innerHTML = CATEGORIAS.slice(1)
-    .filter((c) => c !== 'Com Coffee Break')
     .map((c) => `<a href="#" data-a="ftr-cat" data-c="${escapeHtml(c)}">${escapeHtml(c)}</a>`)
     .join('');
   $('#app-version').textContent = APP_VERSION;

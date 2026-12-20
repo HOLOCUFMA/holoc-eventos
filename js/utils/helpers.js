@@ -11,8 +11,7 @@ export const CATEGORIAS = [
   'Oficinas',
   'Seminários',
   'Extensão',
-  'Pesquisa',
-  'Com Coffee Break'
+  'Pesquisa'
 ];
 
 export const PLACEHOLDERS_CERT = [

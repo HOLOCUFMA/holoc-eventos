@@ -9,7 +9,7 @@ import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebase
 import { getDatabase } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 import { getAuth, GoogleAuthProvider } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
-export const APP_VERSION = 'v2.1.0';
+export const APP_VERSION = 'v2.1.3';
 
 export const firebaseConfig = Object.freeze({
   apiKey: 'AIzaSyBGtl1YfjtkLfjy_C8scW--8lhh8RUzv60',

@@ -1568,9 +1568,17 @@ body:has(.modal.on) { overflow: hidden; }
   align-content: start;
 }
 .ftr-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  height: auto;
+  width: fit-content;
+}
+.ftr-logo img {
   height: 36px;
   width: auto;
   display: block;
+  flex: none;
 }
 .ftr-desc {
   color: var(--t3);
@@ -1636,4 +1644,116 @@ body:has(.modal.on) { overflow: hidden; }
   margin: 0;
   font-size: .8rem;
   color: var(--t3);
+}
+
+
+/* ==========================================================================
+   v2.1.1 — Cores individuais nos filtros & borda "Inalcançável" no Coffee Break
+   ========================================================================== */
+
+/* Cada categoria com sua própria cor do ecossistema HOLOC Ponto */
+.pills .pill[data-c="Todos"]      { --pc: 203, 213, 225; --pt: #f1f5f9; }
+.pills .pill[data-c="Palestras"]  { --pc: 56, 189, 248;  --pt: #7dd3fc; }
+.pills .pill[data-c="Oficinas"]   { --pc: 16, 185, 129;  --pt: #6ee7b7; }
+.pills .pill[data-c="Seminários"] { --pc: 192, 132, 252; --pt: #d8b4fe; }
+/* Cores exatas das equipes do HOLOC Ponto */
+.pills .pill[data-c="Extensão"]   { --pc: 245, 158, 11;  --pt: #fbbf24; }
+.pills .pill[data-c="Pesquisa"]   { --pc: 20, 184, 166;  --pt: #2dd4bf; }
+
+.pills .pill[data-c] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-color: rgba(var(--pc), .28);
+  transition: color .2s, background .2s, border-color .2s, box-shadow .2s, transform .15s;
+}
+.pills .pill[data-c]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(var(--pc));
+  box-shadow: 0 0 8px rgba(var(--pc), .55);
+  flex: none;
+}
+.pills .pill[data-c]:hover {
+  color: var(--pt);
+  background: rgba(var(--pc), .10);
+  border-color: rgba(var(--pc), .55);
+}
+.pills .pill[data-c].on {
+  color: var(--pt);
+  background: rgba(var(--pc), .18);
+  border-color: rgba(var(--pc), .72);
+  box-shadow: 0 0 0 3px rgba(var(--pc), .12), 0 6px 18px rgba(var(--pc), .16);
+}
+
+/* Borda animada iridescente ("conquista do inalcançável") para eventos com Coffee Break */
+@property --cb-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes cbSpin {
+  to { --cb-a: 360deg; }
+}
+
+.chip.is-coffee-mythic {
+  position: relative;
+  border-color: transparent !important;
+  background: rgba(9, 13, 22, .88);
+  color: #f1f5f9;
+  box-shadow: 0 0 14px rgba(192, 132, 252, .22), 0 0 22px rgba(45, 212, 191, .16);
+  z-index: 1;
+}
+.chip.is-coffee-mythic::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: -1;
+  background: conic-gradient(
+    from var(--cb-a),
+    #2dd4bf,
+    #38bdf8,
+    #a855f7,
+    #f472b6,
+    #fbbf24,
+    #34d399,
+    #2dd4bf
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: cbSpin 4.2s linear infinite;
+}
+
+/* v2.1.3 — Borda dos cards e hover das categorias no rodapé seguindo a cor do tipo */
+[data-cat="Palestras"],  #fcats a[data-c="Palestras"]  { --pc: 56, 189, 248;  --pt: #7dd3fc; }
+[data-cat="Oficinas"],   #fcats a[data-c="Oficinas"]   { --pc: 16, 185, 129;  --pt: #6ee7b7; }
+[data-cat="Seminários"], #fcats a[data-c="Seminários"] { --pc: 192, 132, 252; --pt: #d8b4fe; }
+[data-cat="Extensão"],   #fcats a[data-c="Extensão"]   { --pc: 245, 158, 11;  --pt: #fbbf24; }
+[data-cat="Pesquisa"],   #fcats a[data-c="Pesquisa"]   { --pc: 20, 184, 166;  --pt: #2dd4bf; }
+
+.ev[data-cat],
+.hero[data-cat] {
+  border-color: rgba(var(--pc, var(--rgb-p)), .42);
+  transition: transform .22s var(--ease), border-color .22s, box-shadow .22s;
+}
+.ev[data-cat]:hover,
+.hero[data-cat]:hover {
+  border-color: rgba(var(--pc, var(--rgb-p)), .85);
+  box-shadow: var(--sh), 0 0 0 1px rgba(var(--pc, var(--rgb-p)), .24), 0 12px 28px rgba(var(--pc, var(--rgb-p)), .14);
+}
+#fcats a[data-c]:hover {
+  color: var(--pt);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip.is-coffee-mythic::before,
+  .ev.has-coffee::before {
+    animation: none;
+  }
 }
