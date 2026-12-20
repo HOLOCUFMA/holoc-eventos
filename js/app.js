@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.4 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.6 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Design System & Animações integrados | Zero dados falsos
  * Arquivo: js/app.js
  * ==========================================================================
@@ -26,6 +26,7 @@ import {
   cadastrarNaPortaria,
   registrarCheckin,
   registrarCoffeeBreak,
+  registrarPagamento,
   alterarPapelCertificadoInscrito,
   emitirCertificadosEvento,
   validarCertificadoPublico,
@@ -82,6 +83,8 @@ const state = {
   adminBusca: '',
   coffeeBusca: '',
   equipeBusca: '',
+  pagamentoBusca: '',
+  pagamentoFiltro: 'todos',
   sorteioApenasPresentes: true,
   sorteioSemRepetir: true,
   sorteioPremioAtual: ''
@@ -235,10 +238,32 @@ function obterUrlEmbedMapa(ev) {
   return '';
 }
 
+function parseValorNumerico(val) {
+  const s = String(val ?? '').trim().replace(/[R$\s]/g, '');
+  if (!s) return 0;
+  const norm = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+  const n = Number(norm);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function formatarValorBrl(val) {
+  const n = parseValorNumerico(val);
+  if (n <= 0) return 'Pago';
+  return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function isPagamentoPendente(ev, ins) {
+  return Boolean(ev?.isPago && ins?.pagamentoStatus === 'pendente');
+}
+
 function renderBadgeStatus(ev) {
   if (ev.arquivado) return ['c-warn', 'Arquivado'];
   if (!ev.inscricoesAbertas) return ['c-bad', 'Inscrições encerradas'];
   if (ev.certificadosLiberados) return ['b-info', 'Certificados liberados'];
+  if (ev.isPago) {
+    const preco = formatarValorBrl(ev.valorInscricao);
+    return ['c-warn', ev.temCoffeeBreak ? `${preco} · Coffee Break` : `${preco} · Certificado`];
+  }
   if (ev.temCoffeeBreak) return ['c-ok', 'Gratuito · Coffee Break'];
   return ['b-teal', 'Gratuito · Certificado'];
 }
@@ -419,8 +444,25 @@ function vPerfil() {
 
     <div class="stack-sm">
       ${state.meusInscritos.map(({ evento, inscricao }) => {
-        const cbLiberado = evento.temCoffeeBreak && evento.coffeeBreakLiberado;
+        const pagPendente = isPagamentoPendente(evento, inscricao);
+        const cbLiberado = evento.temCoffeeBreak && evento.coffeeBreakLiberado && !pagPendente;
         const cbState = inscricao.coffeeRetirado ? 'done' : cbLiberado && inscricao.presente ? '' : 'locked';
+        const pixHtml = pagPendente ? `
+          <div class="pix-box">
+            <div class="pix-box-head">
+              <b>Pagamento via Pix / link externo</b>
+              <span class="chip c-warn">${escapeHtml(formatarValorBrl(evento.valorInscricao))}</span>
+            </div>
+            ${evento.pixChave ? `
+              <div class="pix-key">
+                <code>${escapeHtml(evento.pixChave)}</code>
+                <button class="btn btn-g" type="button" data-a="copy-pix" data-pix="${escapeHtml(evento.pixChave)}">Copiar chave Pix</button>
+              </div>
+            ` : ''}
+            ${evento.pagamentoLink ? `<div><a class="btn btn-p" href="${escapeHtml(evento.pagamentoLink)}" target="_blank" rel="noopener noreferrer">Abrir link de pagamento</a></div>` : ''}
+            ${evento.pagamentoInstrucoes ? `<p class="soft" style="margin:0">${escapeHtml(evento.pagamentoInstrucoes)}</p>` : '<p class="soft" style="margin:0">Após pagar, envie o comprovante para a organização confirmar seu ingresso.</p>'}
+          </div>
+        ` : '';
         const cbHtml = evento.temCoffeeBreak ? `
           <div class="coffee ${cbState}">
             <div class="cup">
@@ -442,7 +484,7 @@ function vPerfil() {
         ` : '';
 
         return `
-          <div class="ticket">
+          <div class="ticket ${pagPendente ? 'is-pend' : inscricao.presente ? 'is-ok' : ''}">
             <div class="t-main">
               <span class="badge b-teal">${escapeHtml(evento.categoria || 'Evento')}</span>
               <h4>${escapeHtml(evento.titulo)}</h4>
@@ -450,13 +492,20 @@ function vPerfil() {
               <p class="code">${escapeHtml(inscricao.tokenQr || '—')}</p>
               <div class="status ${inscricao.presente ? 'ok' : 'wait'}">
                 ${ic(inscricao.presente ? 'check' : 'cal')}
-                ${inscricao.presente ? `Presença confirmada às ${formatarHoraCurta(inscricao.checkinEm)}` : 'Aguardando entrada na portaria'}
+                ${inscricao.presente
+                  ? `Presença confirmada às ${formatarHoraCurta(inscricao.checkinEm)}`
+                  : pagPendente
+                  ? 'Pagamento pendente · aguardando confirmação'
+                  : evento.isPago
+                  ? 'Pagamento confirmado · apresente na portaria'
+                  : 'Aguardando entrada na portaria'}
               </div>
+              ${pixHtml}
               ${cbHtml}
             </div>
-            <div class="t-qr">
+            <div class="t-qr ${pagPendente ? 'locked' : ''}">
               <div class="qr-real" data-qr="${escapeHtml(inscricao.tokenQr || '')}"></div>
-              <small>Apresente na portaria</small>
+              <small>${pagPendente ? 'Aguardando pagamento' : 'Apresente na portaria'}</small>
             </div>
           </div>
         `;
@@ -513,6 +562,8 @@ function vOrg() {
   const pct = ev.vagasMaximas > 0 ? Math.min(100, Math.round((ins.length / ev.vagasMaximas) * 100)) : 0;
   const pendentesOffline = getPendingQueue().length;
 
+  if (state.orgSub === 'pag' && !ev.isPago) state.orgSub = 'cfg';
+  if (state.orgSub === 'cof' && !ev.temCoffeeBreak) state.orgSub = 'cfg';
   const subBtn = (k, label) => `<button type="button" class="${state.orgSub === k ? 'on' : ''}" data-a="org-sub" data-k="${k}">${label}</button>`;
 
   let corpo = '';
@@ -543,6 +594,16 @@ function vOrg() {
           <label class="tg"><input name="inscricoesAbertas" type="checkbox" ${ev.inscricoesAbertas !== false ? 'checked' : ''}><i></i>Inscrições abertas</label>
           <label class="tg"><input name="temCoffeeBreak" type="checkbox" ${ev.temCoffeeBreak ? 'checked' : ''}><i></i>Tem Coffee Break</label>
           <label class="tg"><input name="coffeeBreakLiberado" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''}><i></i>Liberar retirada agora</label>
+          <label class="tg"><input name="isPago" id="org-is-pago" type="checkbox" ${ev.isPago ? 'checked' : ''}><i></i>Evento pago (Pix / link externo)</label>
+        </div>
+
+        <div id="org-pago-fields" class="pago-fields" style="display:${ev.isPago ? 'block' : 'none'}">
+          <div class="form">
+            <label class="f">Valor da inscrição (R$)<input class="inp" name="valorInscricao" value="${escapeHtml(ev.valorInscricao || '')}" placeholder="Ex.: 20,00"></label>
+            <label class="f">Chave Pix (opcional)<input class="inp" name="pixChave" value="${escapeHtml(ev.pixChave || '')}" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></label>
+            <label class="f full">Link externo de pagamento (opcional)<input class="inp" name="pagamentoLink" type="url" value="${escapeHtml(ev.pagamentoLink || '')}" placeholder="https://..."></label>
+            <label class="f full">Instruções / prazo do comprovante (opcional)<textarea class="inp" name="pagamentoInstrucoes" rows="2" placeholder="Ex.: Envie o comprovante no WhatsApp (98) 9xxxx-xxxx até 24h antes.">${escapeHtml(ev.pagamentoInstrucoes || '')}</textarea></label>
+          </div>
         </div>
 
         <button class="btn btn-p" type="submit">Salvar alterações</button>
@@ -603,7 +664,7 @@ function vOrg() {
             <div class="li">
               <div class="grow">
                 <b>${escapeHtml(p.nome)}</b>
-                <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${escapeHtml(PAPEIS_CERT[p.papelCertificado]?.label || 'Participante')}</p>
+                <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${escapeHtml(PAPEIS_CERT[p.papelCertificado]?.label || 'Participante')}${isPagamentoPendente(ev, p) ? ' · <span class="chip c-warn" style="padding:2px 8px;font-size:.72rem">Pagamento pendente</span>' : ''}</p>
               </div>
               <div class="acts">
                 <select class="inp inp-sm sel-papel-cert" data-uid="${escapeHtml(p.uid || p.id)}">
@@ -616,6 +677,54 @@ function vOrg() {
             </div>
           `;
         }).join('') || '<p class="soft" style="padding:16px 0">Nenhum inscrito encontrado.</p>'}
+      </div>
+    `;
+  } else if (state.orgSub === 'pag') {
+    const valorNum = parseValorNumerico(ev.valorInscricao);
+    const pagosCount = ins.filter((p) => p.pagamentoStatus !== 'pendente').length;
+    const pendentesCount = ins.length - pagosCount;
+    const arrecadado = pagosCount * valorNum;
+    const buscaPag = state.pagamentoBusca.trim().toLowerCase();
+    const listPag = ins.filter((p) => {
+      const pend = p.pagamentoStatus === 'pendente';
+      const stOk = state.pagamentoFiltro === 'todos' || (state.pagamentoFiltro === 'pendente' ? pend : !pend);
+      const txtOk = !buscaPag || `${p.nome || ''} ${p.email || ''} ${p.documento || ''} ${p.tokenQr || ''}`.toLowerCase().includes(buscaPag);
+      return stOk && txtOk;
+    });
+    corpo = `
+      <div class="card sub on">
+        <div class="row-h wrap">
+          <b>Pagamentos · ${escapeHtml(formatarValorBrl(ev.valorInscricao))}</b>
+          <span class="chip c-ok">${pagosCount} pago(s)${valorNum > 0 ? ` · ${escapeHtml(arrecadado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))}` : ''}</span>
+        </div>
+        <div class="kpis" style="margin:12px 0">
+          <div class="kpi"><b>${pagosCount}</b><span>Confirmados</span></div>
+          <div class="kpi"><b>${pendentesCount}</b><span>Pendentes</span></div>
+          <div class="kpi"><b>${ins.length}</b><span>Total inscritos</span></div>
+        </div>
+        <div class="filtro-pills">
+          <button type="button" class="btn ${state.pagamentoFiltro === 'todos' ? 'btn-p' : 'btn-g'}" data-a="pag-filtro" data-f="todos">Todos (${ins.length})</button>
+          <button type="button" class="btn ${state.pagamentoFiltro === 'pendente' ? 'btn-w' : 'btn-g'}" data-a="pag-filtro" data-f="pendente">Pendentes (${pendentesCount})</button>
+          <button type="button" class="btn ${state.pagamentoFiltro === 'pago' ? 'btn-ok' : 'btn-g'}" data-a="pag-filtro" data-f="pago">Pagos (${pagosCount})</button>
+        </div>
+        <input id="pagamento-busca" class="inp" style="margin-bottom:10px" placeholder="Filtrar por nome, e-mail, CPF/matrícula ou código QR…" value="${escapeHtml(state.pagamentoBusca)}">
+        ${listPag.map((p) => {
+          const pend = p.pagamentoStatus === 'pendente';
+          return `
+            <div class="li">
+              <div class="grow">
+                <b>${escapeHtml(p.nome)}</b>
+                <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${pend ? 'Aguardando confirmação' : `Pago${p.pagoEm ? ` em ${escapeHtml(formatarHoraCurta(p.pagoEm))}` : ''}`}</p>
+              </div>
+              <div class="acts">
+                <span class="chip ${pend ? 'c-warn' : 'c-ok'}">${pend ? 'Pendente' : 'Pago'}</span>
+                <button type="button" class="btn ${pend ? 'btn-ok' : 'btn-g'}" data-a="toggle-pagamento" data-uid="${escapeHtml(p.uid || p.id)}" data-pago="${pend ? '1' : '0'}">
+                  ${pend ? 'Confirmar pagamento' : 'Marcar pendente'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('') || '<p class="soft" style="padding:16px 0">Nenhum registro encontrado.</p>'}
       </div>
     `;
   } else if (state.orgSub === 'cof') {
@@ -836,6 +945,7 @@ function vOrg() {
     <div class="subtabs">
       ${subBtn('cfg', 'Configurações')}
       ${subBtn('por', 'Inscritos & Portaria')}
+      ${ev.isPago ? subBtn('pag', 'Pagamentos') : ''}
       ${ev.temCoffeeBreak ? subBtn('cof', 'Coffee Break') : ''}
       ${subBtn('equ', 'Equipe')}
       ${subBtn('sor', 'Sorteio')}
@@ -1075,6 +1185,7 @@ function openEventoModal(id) {
               <b id="ev-countdown-val">${escapeHtml(cntInit.text)}</b>
             </div>
           ` : ''}
+          ${ev.isPago ? `<div class="note" style="margin:0"><b>Valor: ${escapeHtml(formatarValorBrl(ev.valorInscricao))}</b><br>Após se inscrever, acesse <b>Meu Perfil</b> para ver a chave Pix / link de pagamento.</div>` : ''}
           <button class="btn btn-p lg full" type="button" ${jaInscrito || fechado || esgotado ? 'disabled' : ''} data-a="inscrever" data-id="${escapeHtml(ev.id)}">
             ${jaInscrito ? 'Já inscrito ✓' : esgotado ? 'Vagas esgotadas' : fechado ? 'Inscrições encerradas' : 'Inscrever-se'}
           </button>
@@ -1127,6 +1238,16 @@ function openCriarEventoModal() {
 
         <div style="margin:12px 0">
           <label class="tg"><input name="temCoffeeBreak" type="checkbox"><i></i>Este evento terá Coffee Break</label>
+          <label class="tg"><input name="isPago" id="novo-is-pago" type="checkbox"><i></i>Evento pago (Pix / link externo)</label>
+        </div>
+
+        <div id="novo-pago-fields" class="pago-fields" style="display:none">
+          <div class="form">
+            <label class="f">Valor da inscrição (R$)<input class="inp" name="valorInscricao" placeholder="Ex.: 20,00"></label>
+            <label class="f">Chave Pix (opcional)<input class="inp" name="pixChave" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></label>
+            <label class="f full">Link externo de pagamento (opcional)<input class="inp" name="pagamentoLink" type="url" placeholder="https://..."></label>
+            <label class="f full">Instruções / prazo do comprovante (opcional)<textarea class="inp" name="pagamentoInstrucoes" rows="2" placeholder="Ex.: Envie o comprovante no WhatsApp (98) 9xxxx-xxxx até 24h antes."></textarea></label>
+          </div>
         </div>
 
         <button class="btn btn-p lg full" type="submit">${state.papel === 'super_admin' ? 'Publicar agora' : 'Enviar para aprovação do HOLOC'}</button>
@@ -1296,11 +1417,39 @@ const ACTIONS = {
   inscrever: async (d) => {
     if (!state.user) return toast('Entre com Google para se inscrever.');
     try {
-      const res = await inscreverNoEvento(d.id, state.user, state.perfil);
-      toast(res.status === 'already' ? 'Você já está inscrito neste evento!' : 'Inscrição confirmada! Veja seu QR Code em Meu Perfil.');
+      const ev = getEventoPorId(d.id);
+      const res = await inscreverNoEvento(d.id, state.user, state.perfil, Boolean(ev?.isPago));
+      toast(
+        res.status === 'already'
+          ? 'Você já está inscrito neste evento!'
+          : ev?.isPago
+          ? 'Inscrição registrada! Veja a chave Pix / pagamento em Meu Perfil.'
+          : 'Inscrição confirmada! Veja seu QR Code em Meu Perfil.'
+      );
       closeModal();
       await recarregarDados();
     } catch (err) { toast(err?.message || 'Erro ao realizar inscrição.'); }
+  },
+  'copy-pix': async (d) => {
+    try {
+      await navigator.clipboard.writeText(d.pix || '');
+      toast('Chave Pix copiada!');
+    } catch {
+      toast('Não foi possível copiar automaticamente — selecione e copie a chave.');
+    }
+  },
+  'pag-filtro': (d) => {
+    state.pagamentoFiltro = d.f || 'todos';
+    renderViewOnly();
+  },
+  'toggle-pagamento': async (d) => {
+    try {
+      const pago = d.pago === '1';
+      await registrarPagamento(state.orgEventoId, d.uid, pago);
+      flash(pago ? 'g' : 'y', pago ? 'Pagamento confirmado!' : 'Marcado como pendente');
+    } catch {
+      toast('Não foi possível atualizar o pagamento.');
+    }
   },
   'cb-self': async (d) => {
     if (!state.user) return;
@@ -1316,6 +1465,10 @@ const ACTIONS = {
     const p = state.orgInscritos.find((x) => (x.uid || x.id) === d.uid);
     if (!p) return flash('r', 'Ingresso não encontrado');
     if (modo === 'Entrada') {
+      const evAtivo = getEventoPorId(state.orgEventoId);
+      if (isPagamentoPendente(evAtivo, p)) {
+        return flash('y', 'Pagamento pendente — confirme na aba Pagamentos');
+      }
       if (p.presente) return flash('y', `Já entrou às ${formatarHoraCurta(p.checkinEm)}`);
       if (!navigator.onLine) {
         const q = getPendingQueue(); q.push({ tipo: 'entrada', eventoId: state.orgEventoId, uid: p.uid || p.id });
@@ -1528,7 +1681,13 @@ document.addEventListener('submit', async (e) => {
         titulo: fd.get('titulo'), categoria: fd.get('categoria'), dataInicio: fd.get('dataInicio'),
         inscricoesEncerramEm: fd.get('inscricoesEncerramEm'), local: fd.get('local'), mapsUrl: fd.get('mapsUrl'),
         vagasMaximas: fd.get('vagasMaximas'), descricao: fd.get('descricao'),
-        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), bannerUrl
+        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')),
+        isPago: Boolean(fd.get('isPago')),
+        valorInscricao: String(fd.get('valorInscricao') || '').trim(),
+        pixChave: String(fd.get('pixChave') || '').trim(),
+        pagamentoLink: String(fd.get('pagamentoLink') || '').trim(),
+        pagamentoInstrucoes: String(fd.get('pagamentoInstrucoes') || '').trim(),
+        bannerUrl
       }, state.user, state.papel);
       closeModal();
       toast(state.papel === 'super_admin' ? 'Evento publicado!' : 'Enviado para aprovação do HOLOC!');
@@ -1548,7 +1707,12 @@ document.addEventListener('submit', async (e) => {
         titulo: fd.get('titulo'), dataInicio: fd.get('dataInicio'), inscricoesEncerramEm: fd.get('inscricoesEncerramEm') || '',
         vagasMaximas: Number(fd.get('vagasMaximas')) || 0, local: fd.get('local'), mapsUrl: String(fd.get('mapsUrl') || '').trim(), descricao: fd.get('descricao'),
         bannerUrl, inscricoesAbertas: Boolean(fd.get('inscricoesAbertas')),
-        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), coffeeBreakLiberado: Boolean(fd.get('coffeeBreakLiberado'))
+        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), coffeeBreakLiberado: Boolean(fd.get('coffeeBreakLiberado')),
+        isPago: Boolean(fd.get('isPago')),
+        valorInscricao: String(fd.get('valorInscricao') || '').trim(),
+        pixChave: String(fd.get('pixChave') || '').trim(),
+        pagamentoLink: String(fd.get('pagamentoLink') || '').trim(),
+        pagamentoInstrucoes: String(fd.get('pagamentoInstrucoes') || '').trim()
       });
       toast('Configurações salvas!');
       await recarregarDados();
@@ -1603,6 +1767,9 @@ document.addEventListener('input', (e) => {
   } else if (e.target.id === 'admin-busca') {
     state.adminBusca = e.target.value; renderViewOnly();
     const inp = $('#admin-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  } else if (e.target.id === 'pagamento-busca') {
+    state.pagamentoBusca = e.target.value; renderViewOnly();
+    const inp = $('#pagamento-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   } else if (e.target.id === 'coffee-busca') {
     state.coffeeBusca = e.target.value; renderViewOnly();
     const inp = $('#coffee-busca'); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
@@ -1623,6 +1790,11 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', async (e) => {
+  if (e.target.id === 'novo-is-pago') {
+    const box = $('#novo-pago-fields'); if (box) box.style.display = e.target.checked ? 'block' : 'none';
+  } else if (e.target.id === 'org-is-pago') {
+    const box = $('#org-pago-fields'); if (box) box.style.display = e.target.checked ? 'block' : 'none';
+  }
   if (e.target.id === 'evsel') {
     state.orgEventoId = e.target.value; assinarPortariaSeNecessario(); renderViewOnly();
   } else if (e.target.id === 'cert-papel') {

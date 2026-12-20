@@ -181,6 +181,11 @@ export async function criarNovoEvento(dados, user, papel) {
     vagasMaximas: Math.max(0, Number(dados.vagasMaximas) || 0),
     temCoffeeBreak: Boolean(dados.temCoffeeBreak),
     coffeeBreakLiberado: false,
+    isPago: Boolean(dados.isPago),
+    valorInscricao: String(dados.valorInscricao || '').trim(),
+    pixChave: String(dados.pixChave || '').trim(),
+    pagamentoLink: String(dados.pagamentoLink || '').trim(),
+    pagamentoInstrucoes: String(dados.pagamentoInstrucoes || '').trim(),
     inscricoesAbertas: true,
     certificadosLiberados: false,
     destaque: false,
@@ -219,11 +224,12 @@ export async function excluirEvento(eventoId) {
   await remove(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}`));
 }
 
-export async function inscreverNoEvento(eventoId, user, perfil) {
+export async function inscreverNoEvento(eventoId, user, perfil, isPago = false) {
   const insRef = ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${user.uid}`);
   const snap = await get(insRef);
   if (snap.exists()) return { status: 'already', data: snap.val() };
 
+  const agora = new Date().toISOString();
   const tokenQr = gerarCodigoCurto('QR');
   const registro = {
     uid: user.uid,
@@ -236,7 +242,9 @@ export async function inscreverNoEvento(eventoId, user, perfil) {
     checkinEm: null,
     coffeeRetirado: false,
     coffeeRetiradoEm: null,
-    inscritoEm: new Date().toISOString()
+    pagamentoStatus: isPago ? 'pendente' : 'pago',
+    pagoEm: isPago ? null : agora,
+    inscritoEm: agora
   };
 
   await set(insRef, registro);
@@ -257,6 +265,8 @@ export async function cadastrarNaPortaria(eventoId, { nome, email, documento }) 
     checkinEm: agora,
     coffeeRetirado: false,
     coffeeRetiradoEm: null,
+    pagamentoStatus: 'pago',
+    pagoEm: agora,
     origem: 'portaria',
     inscritoEm: agora
   };
@@ -275,6 +285,13 @@ export async function registrarCoffeeBreak(eventoId, uid, retirado = true) {
   await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${uid}`), {
     coffeeRetirado: Boolean(retirado),
     coffeeRetiradoEm: retirado ? new Date().toISOString() : null
+  });
+}
+
+export async function registrarPagamento(eventoId, uid, pago = true) {
+  await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${uid}`), {
+    pagamentoStatus: pago ? 'pago' : 'pendente',
+    pagoEm: pago ? new Date().toISOString() : null
   });
 }
 

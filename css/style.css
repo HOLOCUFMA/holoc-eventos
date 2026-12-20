@@ -135,3 +135,224 @@ main{max-width:1180px;margin:0 auto;padding:28px clamp(16px,4vw,40px) 60px}
 .kpi b{display:block;font-size:1.35rem;color:var(--p)}
 .kpi small{color:var(--t3);font-size:.76rem}
 @media (max-width:720px){.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* v2.0.5 — Pagamentos manuais (Pix / Link externo) */
+.pago-fields{margin:10px 0 4px;padding:14px;border:1px solid var(--b2);border-radius:12px;background:rgba(15,23,42,.55)}
+.pix-box{margin-top:12px;padding:14px;border:1px solid rgba(245,158,11,.35);border-radius:12px;background:rgba(245,158,11,.08);display:grid;gap:8px}
+.pix-box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.92rem}
+.pix-key{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:8px;background:var(--inp);border:1px solid var(--b)}
+.pix-key code{flex:1;min-width:140px;word-break:break-all;color:#fde68a;font-size:.86rem}
+.t-qr.locked .qr-real{opacity:.22;filter:grayscale(1);pointer-events:none}
+.t-qr.locked small{color:#b45309;font-weight:700}
+.filtro-pills{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+
+/* ==========================================================================
+   HOLOC Eventos v2.0.6 — Redesign Visual (adaptado de files (3).zip)
+   Header 2 níveis, bordas animadas conic-gradient, safe-area & bottom sheet
+   ========================================================================== */
+@property --holoc-a{syntax:"<angle>";initial-value:0deg;inherits:false}
+
+:root{
+  --bg:#0b1220;
+  --bg2:#0f1626;
+  --surf:#0f1626;
+  --surf2:#131c30;
+  --card:#0f1626;
+  --el:#131c30;
+  --inp:#0b1220;
+  --line:#1e293b;
+  --line2:#334155;
+  --b:#1e293b;
+  --b2:#334155;
+  --t:#e2e8f0;
+  --t2:#cbd5e1;
+  --t3:#94a3b8;
+  --p:#14b8a6;
+  --ok:#10b981;
+  --warn:#f59e0b;
+  --bad:#ef4444;
+  --r:16px;
+  --rs:10px;
+  --pad:clamp(14px,3vw,28px);
+  --max:1240px;
+}
+
+body{
+  background:radial-gradient(920px 440px at 82% -12%,rgba(15,42,51,.95) 0,transparent 72%),var(--bg);
+  color:var(--t);
+  padding-top:env(safe-area-inset-top,0px);
+}
+
+/* Header em 2 níveis (.hdr-in + .tabs-wrap) */
+.hdr{
+  display:block !important;
+  position:sticky;
+  top:env(safe-area-inset-top,0px);
+  z-index:30;
+  padding:0 !important;
+  margin:0 !important;
+  max-width:none !important;
+  background:rgba(11,18,32,.90) !important;
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.hdr-in{
+  max-width:var(--max);
+  margin:0 auto;
+  padding:12px var(--pad);
+  display:flex;
+  align-items:center;
+  gap:18px;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex:none;
+}
+.brand img{height:38px;width:auto}
+.brand-t{display:flex;flex-direction:column;line-height:1.18}
+.brand-t b{font-size:17px;font-weight:800;letter-spacing:-.01em;color:var(--t)}
+.brand-t small{font-size:11.5px;color:var(--t3);font-weight:500;white-space:nowrap}
+
+.tabs-wrap{
+  max-width:var(--max);
+  margin:0 auto;
+  padding:0 var(--pad);
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+}
+.tabs-wrap::-webkit-scrollbar{display:none}
+.hdr .tabs{
+  margin:0 !important;
+  padding:0 !important;
+  max-width:none !important;
+  border-bottom:0 !important;
+  background:transparent !important;
+  gap:4px;
+}
+.hdr .tabs button{
+  padding:10px 14px;
+  font-size:14px;
+  font-weight:600;
+  white-space:nowrap;
+}
+
+/* Conteúdo principal com mais respiro */
+#view{
+  width:100%;
+  max-width:var(--max);
+  margin:0 auto;
+  padding:24px var(--pad) 56px;
+}
+
+/* Cards mais limpos com acento superior discreto */
+.card{
+  background:var(--surf);
+  border:1px solid var(--line);
+  border-top:2px solid var(--line2);
+  border-radius:var(--r);
+  box-shadow:0 8px 28px rgba(2,6,23,.22);
+}
+.card.prof,.card.sub.on{border-top-color:var(--p)}
+.ev{
+  background:var(--surf);
+  border:1px solid var(--line);
+  border-top:2px solid var(--p);
+  border-radius:var(--r);
+  transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.ev:hover{
+  transform:translateY(-3px);
+  border-color:var(--p);
+  box-shadow:0 14px 30px rgba(2,6,23,.36);
+}
+.grid{gap:20px}
+.kpis .kpi{
+  background:var(--surf);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+}
+.subtabs{
+  border-bottom:1px solid var(--line);
+  margin-bottom:22px;
+  gap:4px;
+}
+.zone{
+  border-color:rgba(239,68,68,.42);
+  border-radius:var(--r);
+}
+
+/* Borda gradiente animada no destaque (.hero) e ingresso (.ticket) */
+.hero,.ticket{
+  position:relative;
+  border:1px solid transparent !important;
+  overflow:hidden;
+}
+.hero{
+  --c1:#f59e0b;
+  --c2:#fef3c7;
+  border-radius:20px;
+  box-shadow:0 18px 42px rgba(2,6,23,.4);
+}
+.ticket{
+  --c1:#14b8a6;
+  --c2:#ccfbf1;
+  background:var(--surf);
+  border-radius:var(--r);
+  box-shadow:0 12px 30px rgba(2,6,23,.28);
+}
+.ticket.is-pend{--c1:#f59e0b;--c2:#fef3c7}
+.ticket.is-ok{--c1:#10b981;--c2:#d1fae5}
+
+.hero::before,.ticket::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:2px;
+  pointer-events:none;
+  z-index:3;
+  background:conic-gradient(
+    from var(--holoc-a),
+    color-mix(in srgb,var(--c1) 35%,transparent) 0 62%,
+    var(--c1) 86%,
+    var(--c2) 94%,
+    color-mix(in srgb,var(--c1) 35%,transparent) 100%
+  );
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+  animation:holoc-rot 6s linear infinite;
+}
+.t-qr{
+  border-left:2px dashed var(--line2);
+}
+
+/* Rodapé mais elegante */
+.ftr{
+  background:#080e1a;
+  border-top:1px solid var(--line);
+  margin-top:auto;
+}
+.ftr .dev-sign{color:var(--t3);margin-top:6px}
+.ftr .dev-sign b{color:var(--t2)}
+
+/* Modal refinado */
+.modal{
+  background:rgba(2,6,23,.78);
+  backdrop-filter:blur(5px);
+}
+.sheet{
+  background:var(--surf);
+  border:1px solid var(--line2);
+  border-radius:20px;
+}
+
+/* Palco do sorteio mais limpo */
+#stage,.stage{
+  background:radial-gradient(circle at 50% 40%,rgba(20,184,166,.16),transparent 65%),var(--surf);
+  border:1px solid var(--line2);
+}

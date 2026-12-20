@@ -2,7 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
   <meta name="description" content="Plataforma de eventos, credenciamento com QR Code, sorteio auditável e certificados digitais do HOLOC / UFMA.">
   <title>HOLOC Eventos · UFMA</title>
   <link rel="icon" type="image/svg+xml" href="assets/img/Logo Holoc novo branco.svg">
@@ -40,26 +41,29 @@
   </defs></svg>
 
   <header class="hdr">
-    <a class="brand" href="#" data-a="tab" data-t="eventos">
-      <img src="assets/img/Logo Holoc novo branco.svg" alt="HOLOC UFMA">
-      <span>Eventos</span>
-    </a>
+    <div class="hdr-in">
+      <a class="brand" href="#" data-a="tab" data-t="eventos" aria-label="HOLOC Eventos">
+        <img src="assets/img/Logo Holoc novo branco.svg" alt="HOLOC UFMA">
+        <span class="brand-t"><b>Eventos</b><small>Laboratório de Hospitalidade e Lazer · UFMA</small></span>
+      </a>
 
-    <label class="search" aria-label="Buscar eventos">
-      <svg class="ic"><use href="#i-search"/></svg>
-      <input id="q" type="search" placeholder="Buscar por nome, local ou categoria…">
-    </label>
+      <label class="search" aria-label="Buscar eventos">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Buscar por nome, local ou categoria…">
+      </label>
 
-    <div class="hdr-r">
-      <button class="btn btn-p" type="button" data-a="create">
-        <svg class="ic"><use href="#i-plus"/></svg>
-        <span class="hide-sm">Criar evento</span>
-      </button>
-      <span id="auth"></span>
+      <div class="hdr-r">
+        <button class="btn btn-p" type="button" data-a="create">
+          <svg class="ic"><use href="#i-plus"/></svg>
+          <span class="hide-sm">Criar evento</span>
+        </button>
+        <span id="auth"></span>
+      </div>
+    </div>
+    <div class="tabs-wrap">
+      <nav class="tabs" id="tabs" aria-label="Navegação principal"></nav>
     </div>
   </header>
-
-  <nav class="tabs" id="tabs" aria-label="Navegação principal"></nav>
 
   <main id="view">
     <div class="grid" style="padding:12px 0">
@@ -70,7 +74,7 @@
   </main>
 
   <footer class="ftr">
-    <div><b>HOLOC / UFMA</b> · Laboratório de Hospitalidade e Lazer · <span id="app-version">v2.0.4</span></div>
+    <div><b>HOLOC / UFMA</b> · Laboratório de Hospitalidade e Lazer · <span id="app-version">v2.0.6</span></div>
     <p id="fcats" class="soft" style="margin:6px 0"></p>
     <div>
       <a href="#" data-a="valid">Validar Certificado</a> ·

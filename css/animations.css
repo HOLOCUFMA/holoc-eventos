@@ -21,3 +21,8 @@
 .conf{position:fixed;top:-12px;width:9px;height:14px;border-radius:2px;z-index:98;pointer-events:none;animation:fall 2.2s ease-in forwards}
 .hero-bg{animation:float 9s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.ev,.sk{opacity:1}}
+
+@keyframes holoc-rot{to{--holoc-a:360deg}}
+@media(prefers-reduced-motion:reduce){
+  .hero::before,.ticket::before,*{animation:none!important;transition:none!important}
+}
