@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.6 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.8 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Design System & Animações integrados | Zero dados falsos
  * Arquivo: js/app.js
  * ==========================================================================
@@ -87,7 +87,9 @@ const state = {
   pagamentoFiltro: 'todos',
   sorteioApenasPresentes: true,
   sorteioSemRepetir: true,
-  sorteioPremioAtual: ''
+  sorteioPremioAtual: '',
+  sorteioRodando: false,
+  sorteioUltimoVencedor: null
 };
 
 const OFFLINE_QUEUE_KEY = 'holoc_eventos_v2_pending_sync';
@@ -254,6 +256,37 @@ function formatarValorBrl(val) {
 
 function isPagamentoPendente(ev, ins) {
   return Boolean(ev?.isPago && ins?.pagamentoStatus === 'pendente');
+}
+
+function getProximoPremioSorteio(ev) {
+  const lista = Array.isArray(ev?.premiosSorteio) ? ev.premiosSorteio.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  const manual = String(state.sorteioPremioAtual || '').trim();
+  if (manual) {
+    return { nome: manual, index: 0, total: lista.length || 1, restantes: 1, concluido: false, manual: true };
+  }
+  if (!lista.length) {
+    return { nome: '', index: 0, total: 0, restantes: 0, concluido: false, manual: false };
+  }
+  const usados = {};
+  (ev?.sorteios || []).forEach((s) => {
+    const k = String(s?.premio || '').trim();
+    if (k) usados[k] = (usados[k] || 0) + 1;
+  });
+  let idxRest = -1;
+  let restantes = 0;
+  for (let i = 0; i < lista.length; i += 1) {
+    const nome = lista[i];
+    if (usados[nome] > 0) {
+      usados[nome] -= 1;
+    } else {
+      if (idxRest === -1) idxRest = i;
+      restantes += 1;
+    }
+  }
+  if (idxRest === -1) {
+    return { nome: '', index: lista.length, total: lista.length, restantes: 0, concluido: true, manual: false };
+  }
+  return { nome: lista[idxRest], index: idxRest + 1, total: lista.length, restantes, concluido: false, manual: false };
 }
 
 function renderBadgeStatus(ev) {
@@ -755,7 +788,7 @@ function vOrg() {
           <div class="li">
             <div class="grow">
               <b>${escapeHtml(p.nome)}</b>
-              <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${p.presente ? 'Presente ✓' : 'Ainda não entrou'}</p>
+              <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${p.presente ? 'Presente' : 'Ainda não entrou'}</p>
             </div>
             <button type="button" class="btn ${p.coffeeRetirado ? 'btn-g' : 'btn-ok'}" data-a="validar-uid" data-uid="${escapeHtml(p.uid || p.id)}" data-mode="Coffee Break">
               ${p.coffeeRetirado ? `${ic('check')}Retirado` : 'Liberar Coffee'}
@@ -790,7 +823,7 @@ function vOrg() {
             <div class="li">
               <div class="grow">
                 <b>${escapeHtml(p.nome)}</b> ${temAcesso ? '<span class="badge b-teal">Gerencia</span>' : ''}
-                <p class="soft">${escapeHtml(p.email || p.documento || '')} · ${p.presente ? 'Presente ✓' : 'Aguardando entrada'}</p>
+                <p class="soft">${escapeHtml(p.email || p.documento || '')} · ${p.presente ? 'Presente' : 'Aguardando entrada'}</p>
               </div>
               <div class="acts">
                 <select class="inp inp-sm sel-papel-cert" data-uid="${escapeHtml(uid)}">
@@ -806,31 +839,82 @@ function vOrg() {
       </div>
     `;
   } else if (state.orgSub === 'sor') {
-    const premiosLista = Array.isArray(ev.premiosSorteio) ? ev.premiosSorteio : [];
-    const proxPremio = state.sorteioPremioAtual || premiosLista[0] || '';
+    const prox = getProximoPremioSorteio(ev);
     const hist = Array.isArray(ev.sorteios) ? ev.sorteios.slice().reverse() : [];
+    const jaSorteados = new Set((ev.sorteios || []).map((s) => s.vencedorUid));
+    const elegiveis = ins.filter((p) => {
+      if (state.sorteioApenasPresentes && !p.presente) return false;
+      if (state.sorteioSemRepetir && jaSorteados.has(p.uid || p.id)) return false;
+      return true;
+    }).length;
+    const ult = state.sorteioUltimoVencedor && state.sorteioUltimoVencedor.eventoId === ev.id ? state.sorteioUltimoVencedor : null;
+    const stageClass = state.sorteioRodando ? 'is-rolling' : ult ? 'is-win' : '';
+    const prizeEyebrow = prox.manual
+      ? 'PRÊMIO EM DISPUTA'
+      : prox.concluido
+      ? 'TODOS OS PRÊMIOS DA LISTA FORAM SORTEADOS'
+      : prox.total > 0
+      ? `PRÊMIO ${prox.index} DE ${prox.total}`
+      : 'SORTEIO LIVRE';
+    const prizeTitle = ult
+      ? (ult.premio ? `Prêmio entregue: ${ult.premio}` : 'Vencedor confirmado')
+      : prox.concluido
+      ? 'Ciclo concluído'
+      : (prox.nome || 'Participação geral');
+    const btnLabel = state.sorteioRodando
+      ? 'Sorteando…'
+      : ult && !prox.concluido
+      ? 'Sortear próximo prêmio'
+      : prox.concluido
+      ? 'Sortear extra'
+      : 'Iniciar sorteio';
+
     corpo = `
       <div class="sub on">
-        <div class="stage">
+        <div class="live-stage ${stageClass}" id="live-stage">
+          <div class="live-aura" aria-hidden="true"></div>
+          <div class="live-aura a2" aria-hidden="true"></div>
           <button class="stage-gear" type="button" data-a="open-sorteio-cfg" title="Configurações do sorteio" aria-label="Configurações do sorteio">${ic('gear')}</button>
-          <span class="badge b-teal">${ic('dice')} Sorteio ao vivo</span>
-          ${proxPremio ? `<div class="prize-now">🎁 ${escapeHtml(proxPremio)}</div>` : ''}
-          <div class="reel" id="stage">Pronto para sortear</div>
-          <div class="acts" style="justify-content:center">
-            <button class="btn btn-p lg" type="button" data-a="draw">${ic('dice')}Realizar Sorteio</button>
+
+          <div class="live-eyebrow">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>SORTEIO AO VIVO · ${elegiveis} ${elegiveis === 1 ? 'ELEGÍVEL' : 'ELEGÍVEIS'}</span>
+          </div>
+
+          <div class="live-prize">
+            <small id="live-prize-eyebrow">${escapeHtml(prizeEyebrow)}</small>
+            <div class="live-prize-name" id="live-prize-name">${escapeHtml(prizeTitle)}</div>
+          </div>
+
+          <div class="live-reel-wrap">
+            <div class="live-reel ${ult ? 'win' : ''}" id="stage">${ult ? escapeHtml(ult.nome) : 'Aguardando revelação'}</div>
+            <div class="live-sub" id="live-sub">${ult ? 'Parabéns! Resultado registrado com hash SHA-256.' : prox.concluido ? 'Adicione novos prêmios na engrenagem ou realize um sorteio extra.' : 'Pressione o botão abaixo para iniciar o suspense.'}</div>
+          </div>
+
+          <div class="live-actions">
+            <button class="btn live-btn" id="btn-draw" type="button" data-a="draw" ${state.sorteioRodando ? 'disabled' : ''}>
+              ${ic('dice')}<span>${escapeHtml(btnLabel)}</span>
+            </button>
+            ${ult && !prox.concluido && prox.nome ? `<span class="live-next-hint">A seguir: ${escapeHtml(prox.nome)}</span>` : ''}
           </div>
         </div>
-        <h3 class="h3">${ic('award')}Sorteados (${hist.length})</h3>
-        <div class="card">
-          ${hist.map((s) => `
-            <div class="li">
-              <div class="grow">
-                <b>🏆 ${escapeHtml(s.vencedorNome || '')}</b>
-                ${s.premio ? `<p class="soft">Prêmio: ${escapeHtml(s.premio)}</p>` : ''}
+
+        <div class="live-hist-wrap">
+          <div class="row-h" style="margin:24px 0 12px">
+            <h3 class="h3" style="margin:0">${ic('award')}Histórico de sorteados (${hist.length})</h3>
+          </div>
+          <div class="live-hist">
+            ${hist.map((s, i) => `
+              <div class="live-winner">
+                <span class="live-rank">${String(hist.length - i).padStart(2, '0')}</span>
+                <div class="grow">
+                  <b>${escapeHtml(s.vencedorNome || '')}</b>
+                  ${s.premio ? `<p class="soft">${escapeHtml(s.premio)}</p>` : '<p class="soft">Sorteio geral</p>'}
+                </div>
+                <small class="soft">${s.ts ? escapeHtml(formatarHoraCurta(s.ts)) : ''}</small>
               </div>
-              <small class="soft">${s.ts ? escapeHtml(formatarHoraCurta(s.ts)) : ''}</small>
-            </div>
-          `).join('') || '<p class="soft">Nenhum sorteio realizado ainda.</p>'}
+            `).join('') || '<div class="card"><p class="soft">Nenhum sorteio realizado ainda.</p></div>'}
+          </div>
         </div>
       </div>
     `;
@@ -866,7 +950,7 @@ function vOrg() {
           <div class="phs">
             ${PLACEHOLDERS_CERT.map((p) => `<button type="button" data-a="ph" data-p="${p}">{${p}}</button>`).join('')}
           </div>
-          <div id="cert-warn">${faltando.map((p) => `<span class="chip c-warn">⚠ Falta {${p}}</span>`).join(' ')}</div>
+          <div id="cert-warn">${faltando.map((p) => `<span class="chip c-warn">Falta {${p}}</span>`).join(' ')}</div>
           <p class="soft" style="margin-top:8px">Configure um modelo diferente para cada função trocando o seletor acima e clicando em <b>Salvar modelo</b>.</p>
 
           <div class="form">
@@ -1020,7 +1104,7 @@ function vAdmin() {
             <p class="soft">${escapeHtml(ev.ownerEmail || 'sem conta')} · ${escapeHtml(ev.status || 'publicado')}</p>
           </div>
           <div class="acts">
-            <button class="btn btn-g" type="button" data-a="toggle-dest" data-id="${escapeHtml(ev.id)}">${ev.destaque ? '★ Destaque' : 'Destacar'}</button>
+            <button class="btn btn-g" type="button" data-a="toggle-dest" data-id="${escapeHtml(ev.id)}">${ev.destaque ? 'Em destaque' : 'Destacar'}</button>
             <button class="btn btn-w" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ic('box')}${ev.arquivado ? 'Desarquivar' : 'Arquivar'}</button>
             <button class="btn btn-d" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">${ic('trash')}Excluir</button>
           </div>
@@ -1187,7 +1271,7 @@ function openEventoModal(id) {
           ` : ''}
           ${ev.isPago ? `<div class="note" style="margin:0"><b>Valor: ${escapeHtml(formatarValorBrl(ev.valorInscricao))}</b><br>Após se inscrever, acesse <b>Meu Perfil</b> para ver a chave Pix / link de pagamento.</div>` : ''}
           <button class="btn btn-p lg full" type="button" ${jaInscrito || fechado || esgotado ? 'disabled' : ''} data-a="inscrever" data-id="${escapeHtml(ev.id)}">
-            ${jaInscrito ? 'Já inscrito ✓' : esgotado ? 'Vagas esgotadas' : fechado ? 'Inscrições encerradas' : 'Inscrever-se'}
+            ${jaInscrito ? 'Já inscrito' : esgotado ? 'Vagas esgotadas' : fechado ? 'Inscrições encerradas' : 'Inscrever-se'}
           </button>
         </aside>
       </div>
@@ -1380,6 +1464,7 @@ const ACTIONS = {
   'clear-sorteios': async () => {
     if (!window.confirm('Limpar todo o histórico de sorteios deste evento?')) return;
     await limparSorteiosEvento(state.orgEventoId);
+    state.sorteioUltimoVencedor = null;
     closeModal();
     toast('Histórico de sorteios limpo.');
     await recarregarDados();
@@ -1507,6 +1592,7 @@ const ACTIONS = {
     ).catch(() => { pararScanner(); toast('Não foi possível abrir a câmera.'); });
   },
   draw: async () => {
+    if (state.sorteioRodando) return;
     const ev = getEventoPorId(state.orgEventoId);
     const jaSorteados = new Set((ev?.sorteios || []).map((s) => s.vencedorUid));
     const pool = state.orgInscritos.filter((p) => {
@@ -1514,30 +1600,79 @@ const ACTIONS = {
       if (state.sorteioSemRepetir && jaSorteados.has(p.uid || p.id)) return false;
       return true;
     });
-    const stage = $('#stage');
     if (!pool.length) return toast('Nenhum participante elegível (verifique as opções na engrenagem).');
+
+    const prox = getProximoPremioSorteio(ev);
+    const premio = prox.nome || '';
     const idx = sortearIndiceSeguro(pool.length);
     const vencedor = pool[idx];
-    const premiosLista = Array.isArray(ev?.premiosSorteio) ? ev.premiosSorteio : [];
-    const premio = state.sorteioPremioAtual || premiosLista[0] || '';
-    let n = 0; let delay = 50;
-    stage.classList.remove('win');
-    const step = async () => {
-      stage.textContent = pool[n % pool.length].nome;
-      n += 1;
-      if (delay < 360) { delay *= 1.18; setTimeout(step, delay); }
-      else {
-        stage.textContent = `🏆 ${vencedor.nome}`;
-        stage.classList.add('win');
-        dispararConfete();
-        const ts = new Date().toISOString();
-        const sha256 = await calcularSha256(JSON.stringify({ eventoId: state.orgEventoId, vencedor: vencedor.nome, premio, ts, total: pool.length }));
-        await salvarSorteio(state.orgEventoId, { vencedorNome: vencedor.nome, vencedorUid: vencedor.uid || vencedor.id, premio, total: pool.length, ts, sha256 });
-        state.sorteioPremioAtual = '';
-        await recarregarDados();
+
+    state.sorteioRodando = true;
+    state.sorteioUltimoVencedor = null;
+
+    const box = $('#live-stage');
+    const stage = $('#stage');
+    const sub = $('#live-sub');
+    const eyebrow = $('#live-prize-eyebrow');
+    const pName = $('#live-prize-name');
+    const btn = $('#btn-draw');
+
+    if (box) { box.classList.remove('is-win'); box.classList.add('is-rolling'); }
+    if (stage) { stage.classList.remove('win', 'is-count'); stage.classList.add('is-spinning'); }
+    if (btn) { btn.disabled = true; const sp = btn.querySelector('span'); if (sp) sp.textContent = 'Sorteando…'; }
+    if (eyebrow) eyebrow.textContent = prox.total > 0 && !prox.manual && !prox.concluido ? `PRÊMIO ${prox.index} DE ${prox.total}` : 'SORTEANDO AGORA';
+    if (pName) pName.textContent = premio || 'Participação geral';
+    if (sub) sub.textContent = 'Preparando a revelação…';
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    // Fase 1: contagem de suspense (3, 2, 1)
+    if (stage) {
+      stage.classList.remove('is-spinning');
+      stage.classList.add('is-count');
+      for (const n of ['3', '2', '1']) {
+        stage.textContent = n;
+        stage.classList.remove('pulse-hit');
+        void stage.offsetWidth;
+        stage.classList.add('pulse-hit');
+        await sleep(580);
       }
-    };
-    step();
+      stage.classList.remove('is-count', 'pulse-hit');
+      stage.classList.add('is-spinning');
+    }
+
+    if (sub) sub.textContent = 'Selecionando entre os participantes…';
+
+    // Fase 2: roleta acelerada com desaceleração dramática
+    let n = sortearIndiceSeguro(pool.length);
+    let delay = 52;
+    while (delay < 420) {
+      if (stage) stage.textContent = pool[n % pool.length].nome;
+      n += 1;
+      await sleep(delay);
+      delay = delay < 120 ? delay * 1.09 : delay * 1.22;
+    }
+    // Pausa final de mistério antes da revelação
+    if (stage) stage.textContent = '…';
+    await sleep(620);
+
+    // Fase 3: revelação cinematográfica
+    const ts = new Date().toISOString();
+    const sha256 = await calcularSha256(JSON.stringify({ eventoId: state.orgEventoId, vencedor: vencedor.nome, premio, ts, total: pool.length }));
+    const novoReg = { vencedorNome: vencedor.nome, vencedorUid: vencedor.uid || vencedor.id, premio, total: pool.length, ts, sha256 };
+    await salvarSorteio(state.orgEventoId, novoReg);
+
+    // Atualiza histórico localmente para avançar imediatamente ao próximo prêmio sem apagar o vencedor do palco
+    if (ev) {
+      if (!Array.isArray(ev.sorteios)) ev.sorteios = [];
+      ev.sorteios.push(novoReg);
+    }
+    state.sorteioPremioAtual = '';
+    state.sorteioUltimoVencedor = { eventoId: state.orgEventoId, nome: vencedor.nome, premio };
+    state.sorteioRodando = false;
+
+    renderViewOnly();
+    dispararConfete();
   },
   ph: (d, e) => {
     const btn = e.target.closest('button');
@@ -1651,7 +1786,7 @@ const ACTIONS = {
           <h3>Certificado Autêntico</h3>
           <p><b>${escapeHtml(cert.nome)}</b><br>${escapeHtml(cert.eventoTitulo)}<br><small class="soft">${escapeHtml(cert.funcao)} · ${escapeHtml(cert.horas)}h</small></p>
         </div>`
-      : '<span class="chip c-bad">✕ Código não encontrado</span>';
+      : '<span class="chip c-bad">Código não encontrado</span>';
   }
 };
 
@@ -1739,6 +1874,7 @@ document.addEventListener('submit', async (e) => {
       state.sorteioApenasPresentes = Boolean(fd.get('apenasPresentes'));
       state.sorteioSemRepetir = Boolean(fd.get('semRepetir'));
       state.sorteioPremioAtual = String(fd.get('premioAtual') || '').trim();
+      state.sorteioUltimoVencedor = null;
       const premiosSorteio = String(fd.get('premiosLista') || '').split('\n').map((s) => s.trim()).filter(Boolean);
       await atualizarInfoEvento(state.orgEventoId, { premiosSorteio });
       closeModal();
@@ -1780,7 +1916,7 @@ document.addEventListener('input', (e) => {
     const ev = getEventoPorId(state.orgEventoId);
     const val = e.target.value;
     if ($('#cert-cnt')) $('#cert-cnt').textContent = `${val.length} / 450 caracteres`;
-    if ($('#cert-warn')) $('#cert-warn').innerHTML = ['nome', 'documento'].filter((p) => !val.includes(`{${p}}`)).map((p) => `<span class="chip c-warn">⚠ Falta {${p}}</span>`).join(' ');
+    if ($('#cert-warn')) $('#cert-warn').innerHTML = ['nome', 'documento'].filter((p) => !val.includes(`{${p}}`)).map((p) => `<span class="chip c-warn">Falta {${p}}</span>`).join(' ');
     if ($('#cert-prev') && ev) $('#cert-prev').textContent = preencherTextoCertificado(val, {
       nome: 'Maria Silva', documento: '12345678900', evento: ev.titulo,
       horas: Number($('#cert-horas')?.value) || 4, data: formatarDataExtenso(ev.dataInicio),
@@ -1830,12 +1966,12 @@ document.addEventListener('change', async (e) => {
       if (thumb) { thumb.style.backgroundImage = `url('${objUrl}')`; thumb.classList.add('on'); }
       const tooBig = sizeMb > maxMb;
       out.className = `upload-info ${tooBig ? 'warn' : ''}`;
-      out.textContent = tooBig ? `⚠ ${dims} · ${sizeStr} — ultrapassa ${maxMb} MB.` : `✓ ${dims} · ${sizeStr}`;
+      out.textContent = tooBig ? `${dims} · ${sizeStr} — ultrapassa ${maxMb} MB.` : `${dims} · ${sizeStr}`;
     };
     img.onerror = () => {
       URL.revokeObjectURL(objUrl);
       out.className = 'upload-info warn';
-      out.textContent = `⚠ Arquivo inválido (${sizeStr}).`;
+      out.textContent = `Arquivo inválido (${sizeStr}).`;
     };
     img.src = objUrl;
   }

@@ -1,38 +1,141 @@
-@media (max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{aspect-ratio:16/9}.two{grid-template-columns:1fr}}
-@media (max-width:720px){
- .grid,.grid3{grid-template-columns:minmax(0,1fr)}.hide-sm{display:none}.search{order:3;flex-basis:100%;max-width:none}.hdr{flex-wrap:wrap}.search{margin:0}
- .hero{aspect-ratio:4/5}.m-body{grid-template-columns:minmax(0,1fr)}.m-side{position:static}.form{grid-template-columns:1fr}
- .ticket{grid-template-columns:1fr}.t-qr{border-left:0;border-top:2px dashed #94a3b8}
- .bnav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:50;justify-content:space-around;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(10,15,28,.85);backdrop-filter:blur(12px);border-top:1px solid var(--b)}
- .bnav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;color:var(--t3);padding:4px 16px;transition:.2s}.bnav .on{color:var(--p)}.bnav .on .ic{transform:translateY(-2px) scale(1.1)}
- .toasts{bottom:84px}.sheet{max-height:94vh}
+/* ==========================================================================
+   HOLOC Eventos v2.1 — Responsivo
+   Desktop-first. Breakpoints: 1024 · 900 · 720 · 480.
+   ========================================================================== */
+
+/* Tablet largo ------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  .m-body { grid-template-columns: minmax(0, 1fr) 280px; }
 }
 
-/* v2.0.6 — Header 2 níveis, Bottom Sheet modal e Safe Area */
-@media(max-width:900px){
-  .hdr-in{flex-wrap:wrap;gap:10px}
-  .brand-t small{display:none}
-  .hdr-in .search{order:3;flex-basis:100%;max-width:none}
+/* Tablet ------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  .hdr-in { flex-wrap: wrap; gap: 12px 16px; }
+  .brand-t small { display: none; }
+  .search { order: 3; flex: 1 1 100%; max-width: none; margin: 0; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .prof { grid-template-columns: auto minmax(0, 1fr); }
+  .prof .acts { grid-column: 1 / -1; justify-content: flex-start; }
 }
-@media(max-width:720px){
-  body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
-  .modal.on{align-items:flex-end;padding:0}
-  .modal .sheet{
-    width:100%;
-    max-height:92vh;
-    border-radius:20px 20px 0 0;
-    margin:0;
+
+/* Celular ------------------------------------------------------------------ */
+@media (max-width: 720px) {
+  body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); font-size: 15px; }
+
+  /* Header: marca + ações na 1ª linha, busca na 2ª, abas na 3ª */
+  .hdr-in { padding-top: 10px; padding-bottom: 10px; }
+  .brand img { height: 34px; }
+  .brand { gap: 10px; }
+  .brand-t { padding-left: 10px; }
+  .brand-t b { font-size: .98rem; }
+  .hide-sm { display: none; }
+  .hdr-r > .btn { width: var(--h); padding: 0; }
+  #auth .btn { padding: 0 14px; font-size: .84rem; }
+  /* Deslogado: o botão de entrar já ocupa o lugar do atalho "Criar evento" */
+  .hdr-r:has(#auth .btn) > .btn { display: none; }
+  .tabs button { padding: 10px 14px 12px; font-size: .86rem; }
+
+  #view { padding-top: var(--s4); padding-bottom: 40px; }
+  .pills { margin-top: var(--s5); }
+  .sec { margin-top: 36px; }
+  .h3 { margin-top: 32px; }
+
+  /* Controles com 16px evitam o zoom automático do iOS */
+  .inp, .search input { font-size: 16px; }
+  .form { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 16px; }
+
+  /* Hero */
+  .hero { min-height: 380px; border-radius: 20px; }
+  .hero::after { background: linear-gradient(0deg, rgba(9, 13, 22, .96) 8%, rgba(9, 13, 22, .55) 60%, rgba(9, 13, 22, .25) 100%); }
+  .hero-c { padding: 22px; }
+  .hero .btn { width: 100%; }
+
+  /* Perfil e ingresso */
+  .prof { grid-template-columns: minmax(0, 1fr); justify-items: start; padding: 20px; }
+  .prof .acts { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+  .prof .acts .btn-d { grid-column: 1 / -1; }
+  .ticket { grid-template-columns: minmax(0, 1fr); -webkit-mask: none; mask: none; }
+  .ticket::before { inset: 0 0 auto 0; width: auto; height: 4px; }
+  .t-main { padding: 24px 20px 20px; }
+  .t-qr { border-left: 0; border-top: 2px dashed var(--line2); padding: 20px; }
+  .coffee .btn { width: 100%; margin-left: 0; }
+
+  /* Organização */
+  .subtabs { gap: 6px; padding: 6px; }
+  .subtabs button { flex: 1 1 calc(50% - 6px); min-height: 44px; padding: 0 12px; white-space: normal; text-align: center; background: rgba(var(--rgb-n), .06); }
+  .subtabs button.on { background: rgba(var(--rgb-p), .14); }
+  .row-h > select.inp { max-width: none; }
+  .zone-b > div { min-width: 0; flex-basis: 100%; }
+  .zone-b .btn { width: 100%; }
+  .filt .inp { min-width: 0; flex-basis: 100%; }
+
+  /* Modal como bottom sheet */
+  .modal.on { align-items: end; padding: 0; }
+  .modal .sheet,
+  .modal .sheet.wide,
+  .modal .sheet.sm {
+    width: 100%; max-height: 92vh; max-height: 92dvh; margin: 0;
+    border-radius: 22px 22px 0 0; border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
-  .toasts{
-    left:16px;
-    right:16px;
-    bottom:calc(82px + env(safe-area-inset-bottom,0px));
+  .modal.on .sheet { animation: sheetUp .34s var(--ease); }
+  .sheet::before {
+    content: ""; position: sticky; top: 8px; z-index: 7; display: block;
+    width: 40px; height: 4px; margin: 8px auto -12px; border-radius: 4px; background: rgba(255, 255, 255, .28);
   }
-  .bnav{
-    padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));
-    background:rgba(11,18,32,.95);
-    backdrop-filter:blur(10px);
-    -webkit-backdrop-filter:blur(10px);
+  .m-ban { min-height: 200px; padding: 22px 20px; }
+  .m-body { grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding: 20px; }
+  .m-side { position: static; order: -1; }
+  .m-pad { padding: 24px 20px; }
+
+  /* Sorteio no celular */
+  .live-stage { min-height: 460px; padding: 56px 18px 40px; border-radius: 22px; }
+  .live-stage::after { inset: 10px; border-radius: 14px; }
+  .live-btn { width: 100%; }
+  .live-actions { width: 100%; }
+  .live-winner { padding: 12px 14px; }
+
+  /* Feedback sobe acima da barra inferior */
+  .toasts { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+  /* Barra inferior */
+  .bnav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    display: flex; justify-content: space-around; align-items: stretch;
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left));
+    background: rgba(14, 20, 32, .94);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
   }
-  .t-qr{border-left:0;border-top:2px dashed var(--line2)}
+  .bnav button {
+    position: relative; flex: 1; min-height: 56px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border-radius: var(--rm); color: var(--t3); font-size: .72rem; font-weight: 600;
+    transition: color .2s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bnav button .ic { width: 22px; height: 22px; transition: transform .2s var(--ease); }
+  .bnav button.on { color: var(--p2); }
+  .bnav button.on .ic { transform: translateY(-1px) scale(1.08); }
+  .bnav button.on::before {
+    content: ""; position: absolute; top: -7px; left: 50%; width: 28px; height: 3px;
+    margin-left: -14px; border-radius: 0 0 3px 3px; background: var(--p);
+  }
+  .bnav button:active { background: rgba(var(--rgb-n), .08); }
+}
+
+/* Celular pequeno ---------------------------------------------------------- */
+@media (max-width: 480px) {
+  .ev-b { padding: 16px; }
+  .t-main h4 { font-size: 1.2rem; }
+  .qr-real { width: 152px; height: 152px; }
+  .live-reel { font-size: clamp(2.1rem, 11vw, 3.4rem); }
+}
+
+/* Telas baixas (celular deitado, telão em modo janela) -------------------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  .live-stage { min-height: 0; padding-block: 28px; gap: 12px; }
+  .live-reel-wrap { min-height: 0; }
+  .m-ban { min-height: 150px; }
 }

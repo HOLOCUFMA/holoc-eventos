@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1220">
+  <meta name="theme-color" content="#0e1420">
+  <meta name="color-scheme" content="dark">
   <meta name="description" content="Plataforma de eventos, credenciamento com QR Code, sorteio auditável e certificados digitais do HOLOC / UFMA.">
   <title>HOLOC Eventos · UFMA</title>
   <link rel="icon" type="image/svg+xml" href="assets/img/Logo Holoc novo branco.svg">
@@ -15,6 +16,8 @@
   <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body>
+  <a class="skip" href="#view">Ir para o conteúdo</a>
+
   <!-- Sprite de ícones SVG -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
     <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
@@ -66,7 +69,7 @@
   </header>
 
   <main id="view">
-    <div class="grid" style="padding:12px 0">
+    <div class="grid sk-grid" aria-hidden="true">
       <div class="sk" style="--i:0"></div>
       <div class="sk" style="--i:1"></div>
       <div class="sk" style="--i:2"></div>
@@ -74,13 +77,15 @@
   </main>
 
   <footer class="ftr">
-    <div><b>HOLOC / UFMA</b> · Laboratório de Hospitalidade e Lazer · <span id="app-version">v2.0.6</span></div>
-    <p id="fcats" class="soft" style="margin:6px 0"></p>
-    <div>
-      <a href="#" data-a="valid">Validar Certificado</a> ·
-      <a href="#" data-a="lgpd">Privacidade (LGPD)</a>
+    <div class="ftr-in">
+      <div><b>HOLOC / UFMA</b> · Laboratório de Hospitalidade e Lazer · <span id="app-version">v2.0.8</span></div>
+      <p id="fcats" class="soft ftr-cats"></p>
+      <div>
+        <a href="#" data-a="valid">Validar Certificado</a> ·
+        <a href="#" data-a="lgpd">Privacidade (LGPD)</a>
+      </div>
+      <p class="soft dev-sign">Desenvolvido por <b>Glauberson Portugal</b></p>
     </div>
-    <p class="soft dev-sign">Desenvolvido por <b>Glauberson Portugal</b></p>
   </footer>
 
   <nav class="bnav" aria-label="Navegação móvel">
