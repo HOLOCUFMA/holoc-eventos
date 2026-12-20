@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.9 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.1.0 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Design System & Animações integrados | Zero dados falsos
  * Arquivo: js/app.js
  * ==========================================================================
@@ -27,6 +27,7 @@ import {
   registrarCheckin,
   registrarCoffeeBreak,
   registrarPagamento,
+  cancelarMinhaInscricao,
   alterarPapelCertificadoInscrito,
   emitirCertificadosEvento,
   validarCertificadoPublico,
@@ -89,7 +90,12 @@ const state = {
   sorteioSemRepetir: true,
   sorteioPremioAtual: '',
   sorteioRodando: false,
-  sorteioUltimoVencedor: null
+  sorteioUltimoVencedor: null,
+  userMenuOpen: false,
+  ingFiltro: 'ativos',
+  adminSort: 'recentes',
+  adminEvLimit: 10,
+  adminUserLimit: 10
 };
 
 const OFFLINE_QUEUE_KEY = 'holoc_eventos_v2_pending_sync';
@@ -483,147 +489,161 @@ function vPerfil() {
   if (!state.user) {
     return `
       <div class="empty">
-        ${ic('user')}
+        ${ic('ticket')}
         <h3 style="margin:12px 0 6px;color:var(--t)">Entre com sua conta Google</h3>
-        <p class="soft" style="margin-bottom:18px">Use de preferência seu e-mail institucional da UFMA (ou qualquer conta Google) para acessar seus ingressos e certificados.</p>
+        <p class="soft" style="margin-bottom:18px">Acesse seus ingressos, códigos QR, pagamentos e certificados digitais em um só lugar.</p>
         <button class="btn btn-p" type="button" data-a="login">Entrar com Google</button>
       </div>
     `;
   }
 
-  const u = state.perfil || {};
-  const nome = u.nome || state.user.displayName || 'Participante';
-  const email = state.user.email || '';
-  const foto = state.user.photoURL || u.fotoUrl || '';
-  const av = foto ? `<img src="${escapeHtml(foto)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : escapeHtml(nome[0].toUpperCase());
-  const criados = state.eventos.filter((e) => e.ownerUid === state.user.uid);
-  const certs = state.meusInscritos.filter(({ evento, inscricao }) => evento.certificadosLiberados && inscricao.presente);
+  const classificarIng = ({ evento, inscricao }) => {
+    if (inscricao.cancelado) return 'cancelados';
+    if (evento.arquivado || classificarStatusEvento(evento) === 'encerrado') return 'encerrados';
+    if (isPagamentoPendente(evento, inscricao)) return 'pendentes';
+    return 'ativos';
+  };
+
+  const todos = state.meusInscritos.map((item) => ({ ...item, grupo: classificarIng(item) }));
+  const counts = {
+    ativos: todos.filter((x) => x.grupo === 'ativos').length,
+    pendentes: todos.filter((x) => x.grupo === 'pendentes').length,
+    cancelados: todos.filter((x) => x.grupo === 'cancelados').length,
+    encerrados: todos.filter((x) => x.grupo === 'encerrados').length
+  };
+  const filtro = state.ingFiltro || 'ativos';
+  const filtrados = todos.filter((x) => x.grupo === filtro);
+
+  const pills = [
+    ['ativos', 'Ativos'],
+    ['pendentes', 'Pendentes'],
+    ['cancelados', 'Cancelados'],
+    ['encerrados', 'Encerrados']
+  ];
+
+  const vazioTxt = {
+    ativos: 'Você não tem ingressos ativos no momento.',
+    pendentes: 'Nenhum pagamento pendente.',
+    cancelados: 'Nenhuma inscrição cancelada.',
+    encerrados: 'Nenhum evento encerrado ainda.'
+  }[filtro] || 'Nenhum ingresso encontrado.';
+
+  const renderIngCard = ({ evento, inscricao, grupo }) => {
+    const pagPendente = isPagamentoPendente(evento, inscricao);
+    const temCert = Boolean(evento.certificadosLiberados && inscricao.presente && !inscricao.cancelado);
+    const cbLiberado = evento.temCoffeeBreak && evento.coffeeBreakLiberado && !pagPendente && !inscricao.cancelado;
+    const linkMapa = evento.mapsUrl || (evento.local ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(evento.local)}` : '');
+
+    let chipCls = 'c-ok';
+    let chipLbl = 'Confirmado';
+    if (grupo === 'cancelados') { chipCls = 'c-bad'; chipLbl = 'Cancelado'; }
+    else if (grupo === 'pendentes') { chipCls = 'c-warn'; chipLbl = 'Pagamento pendente'; }
+    else if (grupo === 'encerrados') { chipCls = temCert ? 'b-info' : ''; chipLbl = temCert ? 'Certificado liberado' : 'Encerrado'; }
+    else if (inscricao.presente) { chipCls = 'c-ok'; chipLbl = 'Presente'; }
+
+    const ctaHtml =
+      grupo === 'ativos'
+        ? `<button class="btn btn-p full" type="button" data-a="open-qr-modal" data-ev="${escapeHtml(evento.id)}">${ic('qr')}Abrir QR Code</button>`
+        : grupo === 'pendentes'
+        ? `<button class="btn btn-w full" type="button" data-a="open-pix-modal" data-ev="${escapeHtml(evento.id)}">Ver Pix / pagamento</button>`
+        : grupo === 'encerrados' && temCert
+        ? `<button class="btn btn-ok full" type="button" data-a="dl-cert" data-ev="${escapeHtml(evento.id)}">${ic('dl')}Baixar certificado</button>`
+        : '';
+
+    return `
+      <article class="tk-card ${grupo === 'pendentes' ? 'is-pend' : grupo === 'cancelados' ? 'is-canc' : inscricao.presente ? 'is-ok' : ''}">
+        <div class="ev-img" data-a="open" data-id="${escapeHtml(evento.id)}" style="cursor:pointer">
+          <i style="${bgStyle(evento)}"></i>
+          <span class="chip ${chipCls}">${escapeHtml(chipLbl)}</span>
+        </div>
+        <div class="tk-card-body">
+          <h4>${escapeHtml(evento.titulo)}</h4>
+          <div class="tk-meta">
+            <span>${ic('cal')}${escapeHtml(formatarDataEventoCurta(evento.dataInicio))}</span>
+            <div class="tk-loc">
+              <span>${ic('pin')}${escapeHtml(evento.local || 'UFMA')}</span>
+              ${linkMapa ? `<a href="${escapeHtml(linkMapa)}" target="_blank" rel="noopener noreferrer">Ver mapa</a>` : ''}
+            </div>
+          </div>
+
+          <div class="tk-actions">
+            ${!inscricao.cancelado ? `
+              <button class="tk-act" type="button" data-a="open-qr-modal" data-ev="${escapeHtml(evento.id)}">${ic('qr')}<span>${pagPendente ? 'Ver código (aguardando pagamento)' : 'Ver ingresso (QR Code)'}</span></button>
+            ` : ''}
+            ${pagPendente ? `
+              <button class="tk-act is-warn" type="button" data-a="open-pix-modal" data-ev="${escapeHtml(evento.id)}">${ic('ticket')}<span>Pix / instruções de pagamento</span></button>
+            ` : ''}
+            ${evento.temCoffeeBreak && !inscricao.cancelado ? `
+              <div class="tk-act tk-act-static ${inscricao.coffeeRetirado ? 'is-ok' : ''}">
+                ${ic('coffee')}
+                <span class="grow">${
+                  inscricao.coffeeRetirado
+                    ? `Coffee Break retirado (${formatarHoraCurta(inscricao.coffeeRetiradoEm)})`
+                    : cbLiberado
+                    ? (inscricao.presente ? 'Coffee Break liberado' : 'Coffee Break (confirme entrada)')
+                    : 'Coffee Break (aguardando liberação)'
+                }</span>
+                ${cbLiberado && inscricao.presente && !inscricao.coffeeRetirado ? `<button class="btn btn-ok btn-sm" type="button" data-a="cb-self" data-ev="${escapeHtml(evento.id)}">Confirmar</button>` : ''}
+              </div>
+            ` : ''}
+            ${temCert ? `
+              <button class="tk-act is-ok" type="button" data-a="dl-cert" data-ev="${escapeHtml(evento.id)}">${ic('award')}<span>Baixar certificado (PDF)</span></button>
+            ` : ''}
+            ${(grupo === 'ativos' || grupo === 'pendentes') && !inscricao.presente ? `
+              <button class="tk-act is-danger" type="button" data-a="cancel-ins" data-ev="${escapeHtml(evento.id)}">${ic('x')}<span>Cancelar inscrição</span></button>
+            ` : ''}
+          </div>
+          ${ctaHtml ? `<div class="tk-cta">${ctaHtml}</div>` : ''}
+        </div>
+      </article>
+    `;
+  };
 
   return `
-    <div class="card prof">
-      <div class="avatar xl">${av}</div>
-      <div class="grow">
-        <h2>${escapeHtml(nome)}</h2>
-        <p class="soft">${escapeHtml(email)}</p>
-        ${u.institucional ? '<span class="badge b-info" style="margin-top:6px">UFMA · Institucional</span>' : ''}
+    <div class="ing-head">
+      <div>
+        <h2>Meus ingressos</h2>
+        <p class="soft">Acompanhe inscrições, QR Codes de entrada, pagamentos e certificados liberados.</p>
       </div>
-      <div class="acts">
-        <button class="btn btn-g" type="button" data-a="edit-perfil">${ic('gear')}Editar CPF / matrícula</button>
-        <button class="btn btn-g" type="button" data-a="logout">Sair</button>
-        <button class="btn btn-d" type="button" data-a="del-account">${ic('trash')}Excluir conta</button>
-      </div>
-    </div>
-
-    <div class="row-h" style="margin:26px 0 14px;align-items:center">
-      <h3 class="h3" style="margin:0">${ic('ticket')}Meus eventos · Ingressos</h3>
       <button class="btn btn-g" type="button" data-a="refresh">Atualizar</button>
     </div>
 
-    <div class="stack-sm">
-      ${state.meusInscritos.map(({ evento, inscricao }) => {
-        const pagPendente = isPagamentoPendente(evento, inscricao);
-        const cbLiberado = evento.temCoffeeBreak && evento.coffeeBreakLiberado && !pagPendente;
-        const cbState = inscricao.coffeeRetirado ? 'done' : cbLiberado && inscricao.presente ? '' : 'locked';
-        const pixHtml = pagPendente ? `
-          <div class="pix-box">
-            <div class="pix-box-head">
-              <b>Pagamento via Pix / link externo</b>
-              <span class="chip c-warn">${escapeHtml(formatarValorBrl(evento.valorInscricao))}</span>
-            </div>
-            ${evento.pixChave ? `
-              <div class="pix-key">
-                <code>${escapeHtml(evento.pixChave)}</code>
-                <button class="btn btn-g" type="button" data-a="copy-pix" data-pix="${escapeHtml(evento.pixChave)}">Copiar chave Pix</button>
-              </div>
-            ` : ''}
-            ${evento.pagamentoLink ? `<div><a class="btn btn-p" href="${escapeHtml(evento.pagamentoLink)}" target="_blank" rel="noopener noreferrer">Abrir link de pagamento</a></div>` : ''}
-            ${evento.pagamentoInstrucoes ? `<p class="soft" style="margin:0">${escapeHtml(evento.pagamentoInstrucoes)}</p>` : '<p class="soft" style="margin:0">Após pagar, envie o comprovante para a organização confirmar seu ingresso.</p>'}
-          </div>
-        ` : '';
-        const cbHtml = evento.temCoffeeBreak ? `
-          <div class="coffee ${cbState}">
-            <div class="cup">
-              <i class="steam"></i><i class="steam s2"></i><i class="steam s3"></i>
-              <svg viewBox="0 0 48 48" class="cupsvg"><path d="M8 18h28v10a10 10 0 0 1-10 10h-8A10 10 0 0 1 8 28zM36 21h3a5 5 0 0 1 0 10h-3M6 42h32"/></svg>
-            </div>
-            <div class="grow">
-              <b>${inscricao.coffeeRetirado ? 'Coffee Break retirado' : cbLiberado && inscricao.presente ? 'Coffee Break liberado' : 'Coffee Break'}</b>
-              <p class="soft">${
-                inscricao.coffeeRetirado
-                  ? `Retirado às ${formatarHoraCurta(inscricao.coffeeRetiradoEm)}`
-                  : cbLiberado
-                  ? (inscricao.presente ? 'Mostre o QR no balcão ou confirme abaixo.' : 'Confirme presença na entrada primeiro.')
-                  : 'Aguardando liberação pela organização.'
-              }</p>
-            </div>
-            ${cbLiberado && inscricao.presente && !inscricao.coffeeRetirado ? `<button class="btn btn-ok" type="button" data-a="cb-self" data-ev="${escapeHtml(evento.id)}">Confirmar</button>` : ''}
-          </div>
-        ` : '';
-
-        return `
-          <div class="ticket ${pagPendente ? 'is-pend' : inscricao.presente ? 'is-ok' : ''}">
-            <div class="t-main">
-              <span class="badge b-teal">${escapeHtml(evento.categoria || 'Evento')}</span>
-              <h4>${escapeHtml(evento.titulo)}</h4>
-              <p class="soft">${escapeHtml(formatarDataEventoCurta(evento.dataInicio))} · ${escapeHtml(evento.local || 'UFMA')}</p>
-              <p class="code">${escapeHtml(inscricao.tokenQr || '—')}</p>
-              <div class="status ${inscricao.presente ? 'ok' : 'wait'}">
-                ${ic(inscricao.presente ? 'check' : 'cal')}
-                ${inscricao.presente
-                  ? `Presença confirmada às ${formatarHoraCurta(inscricao.checkinEm)}`
-                  : pagPendente
-                  ? 'Pagamento pendente · aguardando confirmação'
-                  : evento.isPago
-                  ? 'Pagamento confirmado · apresente na portaria'
-                  : 'Aguardando entrada na portaria'}
-              </div>
-              ${pixHtml}
-              ${cbHtml}
-            </div>
-            <div class="t-qr ${pagPendente ? 'locked' : ''}">
-              <div class="qr-real" data-qr="${escapeHtml(inscricao.tokenQr || '')}"></div>
-              <small>${pagPendente ? 'Aguardando pagamento' : 'Apresente na portaria'}</small>
-            </div>
-          </div>
-        `;
-      }).join('') || '<div class="card"><p class="soft">Você ainda não está inscrito em nenhum evento.</p></div>'}
+    <div class="ing-pills">
+      ${pills.map(([k, lbl]) => `
+        <button type="button" class="pill ${filtro === k ? 'on' : ''} ${k === 'pendentes' && counts.pendentes > 0 ? 'has-warn' : ''}" data-a="ing-filtro" data-f="${k}">
+          ${lbl} <span class="pill-cnt">${counts[k]}</span>
+        </button>
+      `).join('')}
     </div>
 
-    <h3 class="h3">${ic('award')}Meus certificados</h3>
-    ${certs.map(({ evento, inscricao }) => `
-      <div class="card row">
-        <div class="grow">
-          <b>${escapeHtml(evento.titulo)}</b>
-          <p class="soft">${escapeHtml(PAPEIS_CERT[inscricao.papelCertificado]?.label || 'Participante')}${evento.arquivado ? ' · Arquivado' : ''}</p>
-        </div>
-        <button class="btn btn-g" type="button" data-a="dl-cert" data-ev="${escapeHtml(evento.id)}">${ic('dl')}Baixar PDF</button>
-      </div>
-    `).join('') || '<div class="card"><p class="soft">Nenhum certificado liberado ainda.</p></div>'}
-
-    <h3 class="h3">${ic('cal')}Meus eventos criados</h3>
-    ${criados.map((ev) => {
-      const stMap = {
-        pendente_aprovacao: ['c-warn', 'Aguardando aprovação'],
-        publicado: ['c-ok', 'Publicado'],
-        ajustes_solicitados: ['c-bad', 'Ajustes solicitados']
-      };
-      const [cls, lbl] = ev.arquivado ? ['', 'Arquivado'] : (stMap[ev.status] || ['', ev.status]);
-      return `
-        <div class="card row">
-          <div class="grow">
-            <b>${escapeHtml(ev.titulo)}</b>
-            ${ev.motivoAjuste ? `<p class="soft" style="color:#fca5a5">Recado da equipe: ${escapeHtml(ev.motivoAjuste)}</p>` : ''}
-          </div>
-          <span class="chip ${cls}">${lbl}</span>
-        </div>
-      `;
-    }).join('') || '<div class="card"><p class="soft">Você ainda não enviou nenhum evento.</p></div>'}
+    ${filtrados.length
+      ? `<div class="tk-grid">${filtrados.map(renderIngCard).join('')}</div>`
+      : `<div class="empty">${ic('ticket')}<p style="margin-top:10px">${escapeHtml(vazioTxt)}</p></div>`}
   `;
 }
 
 function vOrg() {
   const ger = eventosGerenciaveis();
+  const meusPendentes = state.user ? state.eventos.filter((e) => e.ownerUid === state.user.uid && e.status !== 'publicado') : [];
+  const avisoPend = meusPendentes.length ? `
+    <div class="card org-pend-box">
+      <div class="cfg-sec-head" style="margin-bottom:8px">
+        <h3>Seus envios em análise</h3>
+        <p class="soft">Eventos enviados para aprovação do HOLOC.</p>
+      </div>
+      ${meusPendentes.map((p) => `
+        <div class="li">
+          <div class="grow">
+            <b>${escapeHtml(p.titulo)}</b>
+            ${p.motivoAjuste ? `<p class="soft" style="color:#fca5a5">Recado da equipe: ${escapeHtml(p.motivoAjuste)}</p>` : ''}
+          </div>
+          <span class="chip ${p.status === 'ajustes_solicitados' ? 'c-bad' : 'c-warn'}">${p.status === 'ajustes_solicitados' ? 'Ajustes solicitados' : 'Aguardando aprovação'}</span>
+        </div>
+      `).join('')}
+    </div>
+  ` : '';
   if (!ger.length) {
+    if (avisoPend) return avisoPend;
     return `
       <div class="empty">
         ${ic('gear')}
@@ -646,44 +666,98 @@ function vOrg() {
   let corpo = '';
   if (state.orgSub === 'cfg') {
     corpo = `
-      <form id="form-org-cfg" class="card sub on">
-        <div class="form">
-          <label class="f full">Título<input class="inp" name="titulo" required value="${escapeHtml(ev.titulo)}"></label>
-          <label class="f">Data e hora do evento<input class="inp" name="dataInicio" type="datetime-local" value="${escapeHtml(ev.dataInicio || '')}"></label>
-          <label class="f">Encerramento das inscrições (opcional)<input class="inp" name="inscricoesEncerramEm" type="datetime-local" value="${escapeHtml(ev.inscricoesEncerramEm || '')}"></label>
-          <label class="f">Local<input class="inp" name="local" value="${escapeHtml(ev.local || '')}"></label>
-          <label class="f">Vagas máximas (0 = ilimitado)<input class="inp" name="vagasMaximas" type="number" min="0" value="${Number(ev.vagasMaximas) || 0}"></label>
-          <label class="f full">Link do Google Maps (opcional)<input class="inp" name="mapsUrl" type="url" value="${escapeHtml(ev.mapsUrl || '')}" placeholder="https://maps.app.goo.gl/..."></label>
-          <label class="f full">Descrição<textarea class="inp" name="descricao" rows="4">${escapeHtml(ev.descricao || '')}</textarea></label>
-        </div>
+      <form id="form-org-cfg" class="sub on cfg-stack">
+        <div class="card">
+          <div class="cfg-sec-head">
+            <h3>Controles do evento</h3>
+            <p class="soft">Ative ou desative os recursos que aparecem para os participantes e para a equipe.</p>
+          </div>
+          <div class="cfg-toggles">
+            <label class="cfg-tg">
+              <div class="grow">
+                <b>Inscrições abertas</b>
+                <p class="soft">Permite novas inscrições na vitrine. Desative para encerrar manualmente antes do prazo ou antes de lotar.</p>
+              </div>
+              <span class="tg"><input name="inscricoesAbertas" type="checkbox" ${ev.inscricoesAbertas !== false ? 'checked' : ''}><i></i></span>
+            </label>
+            <label class="cfg-tg">
+              <div class="grow">
+                <b>Tem Coffee Break</b>
+                <p class="soft">Ativa a aba Coffee Break e exibe o cartão animado do café no ingresso dos participantes.</p>
+              </div>
+              <span class="tg"><input name="temCoffeeBreak" id="org-tem-cb" type="checkbox" ${ev.temCoffeeBreak ? 'checked' : ''}><i></i></span>
+            </label>
+            <label class="cfg-tg ${ev.temCoffeeBreak ? '' : 'is-disabled'}" id="org-cb-release-card">
+              <div class="grow">
+                <b>Liberar retirada agora</b>
+                <p class="soft">Libera o botão de confirmação e o registro no balcão do Coffee Break para quem já entrou.</p>
+              </div>
+              <span class="tg"><input name="coffeeBreakLiberado" id="org-cb-release" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''} ${ev.temCoffeeBreak ? '' : 'disabled'}><i></i></span>
+            </label>
+            <label class="cfg-tg">
+              <div class="grow">
+                <b>Evento pago (Pix / link externo)</b>
+                <p class="soft">Ativa a aba Pagamentos e mostra o Pix no ingresso até você confirmar a baixa manualmente.</p>
+              </div>
+              <span class="tg"><input name="isPago" id="org-is-pago" type="checkbox" ${ev.isPago ? 'checked' : ''}><i></i></span>
+            </label>
+          </div>
 
-        <label class="lbl">Banner 16:9 (opcional, enviado ao Cloudinary)</label>
-        <label class="drop">
-          <div class="prev ${ev.bannerUrl ? 'on' : ''}" id="org-banner-thumb" style="${ev.bannerUrl ? `background-image:url('${escapeHtml(otimizarUrlCloudinary(ev.bannerUrl, 600))}')` : ''}"></div>
-          ${ic('up', 'ic xl')}
-          <span>Clique para escolher o banner</span>
-          <small>Recomendado: <b>1280 × 720 px</b> (16:9) · JPG, PNG ou WebP · Máx. <b>5 MB</b></small>
-          <input id="org-banner-file" class="img-check" data-target="org-banner-info" data-thumb="org-banner-thumb" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-          <span id="org-banner-info" class="upload-info"></span>
-        </label>
-
-        <div style="margin:12px 0">
-          <label class="tg"><input name="inscricoesAbertas" type="checkbox" ${ev.inscricoesAbertas !== false ? 'checked' : ''}><i></i>Inscrições abertas</label>
-          <label class="tg"><input name="temCoffeeBreak" type="checkbox" ${ev.temCoffeeBreak ? 'checked' : ''}><i></i>Tem Coffee Break</label>
-          <label class="tg"><input name="coffeeBreakLiberado" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''}><i></i>Liberar retirada agora</label>
-          <label class="tg"><input name="isPago" id="org-is-pago" type="checkbox" ${ev.isPago ? 'checked' : ''}><i></i>Evento pago (Pix / link externo)</label>
-        </div>
-
-        <div id="org-pago-fields" class="pago-fields" style="display:${ev.isPago ? 'block' : 'none'}">
-          <div class="form">
-            <label class="f">Valor da inscrição (R$)<input class="inp" name="valorInscricao" value="${escapeHtml(ev.valorInscricao || '')}" placeholder="Ex.: 20,00"></label>
-            <label class="f">Chave Pix (opcional)<input class="inp" name="pixChave" value="${escapeHtml(ev.pixChave || '')}" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></label>
-            <label class="f full">Link externo de pagamento (opcional)<input class="inp" name="pagamentoLink" type="url" value="${escapeHtml(ev.pagamentoLink || '')}" placeholder="https://..."></label>
-            <label class="f full">Instruções / prazo do comprovante (opcional)<textarea class="inp" name="pagamentoInstrucoes" rows="2" placeholder="Ex.: Envie o comprovante no WhatsApp (98) 9xxxx-xxxx até 24h antes.">${escapeHtml(ev.pagamentoInstrucoes || '')}</textarea></label>
+          <div id="org-pago-fields" class="pago-fields" style="display:${ev.isPago ? 'block' : 'none'}">
+            <div class="form">
+              <label class="f">Valor da inscrição (R$)<input class="inp" name="valorInscricao" value="${escapeHtml(ev.valorInscricao || '')}" placeholder="Ex.: 20,00"></label>
+              <label class="f">Chave Pix (opcional)<input class="inp" name="pixChave" value="${escapeHtml(ev.pixChave || '')}" placeholder="CPF, CNPJ, e-mail, celular ou aleatória"></label>
+              <label class="f full">Link externo de pagamento (opcional)<input class="inp" name="pagamentoLink" type="url" value="${escapeHtml(ev.pagamentoLink || '')}" placeholder="https://..."></label>
+              <label class="f full">Instruções / prazo do comprovante (opcional)<textarea class="inp" name="pagamentoInstrucoes" rows="2" placeholder="Ex.: Envie o comprovante no WhatsApp (98) 9xxxx-xxxx até 24h antes.">${escapeHtml(ev.pagamentoInstrucoes || '')}</textarea></label>
+            </div>
           </div>
         </div>
 
-        <button class="btn btn-p" type="submit">Salvar alterações</button>
+        <div class="card">
+          <div class="cfg-sec-head">
+            <h3>Informações básicas</h3>
+            <p class="soft">Título e descrição exibidos na vitrine e na página do evento.</p>
+          </div>
+          <div class="form">
+            <label class="f full">Título<input class="inp" name="titulo" required value="${escapeHtml(ev.titulo)}"></label>
+            <label class="f full">Descrição<textarea class="inp" name="descricao" rows="4">${escapeHtml(ev.descricao || '')}</textarea></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cfg-sec-head">
+            <h3>Data, local e vagas</h3>
+            <p class="soft">O sistema fecha automaticamente quando o prazo acaba ou quando as vagas lotam.</p>
+          </div>
+          <div class="form">
+            <label class="f">Data e hora do evento<input class="inp" name="dataInicio" type="datetime-local" value="${escapeHtml(ev.dataInicio || '')}"></label>
+            <label class="f">Encerramento das inscrições (opcional)<input class="inp" name="inscricoesEncerramEm" type="datetime-local" value="${escapeHtml(ev.inscricoesEncerramEm || '')}"></label>
+            <label class="f">Local<input class="inp" name="local" value="${escapeHtml(ev.local || '')}"></label>
+            <label class="f">Vagas máximas (0 = ilimitado)<input class="inp" name="vagasMaximas" type="number" min="0" value="${Number(ev.vagasMaximas) || 0}"></label>
+            <label class="f full">Link do Google Maps (opcional)<input class="inp" name="mapsUrl" type="url" value="${escapeHtml(ev.mapsUrl || '')}" placeholder="https://maps.app.goo.gl/... ou URL completa"></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="cfg-sec-head">
+            <h3>Banner de divulgação</h3>
+            <p class="soft">Imagem horizontal 16:9 exibida na vitrine e no card de ingresso.</p>
+          </div>
+          <label class="drop drop-banner">
+            <div class="prev ${ev.bannerUrl ? 'on' : ''}" id="org-banner-thumb" style="${ev.bannerUrl ? `background-image:url('${escapeHtml(otimizarUrlCloudinary(ev.bannerUrl, 600))}')` : ''}"></div>
+            <div class="drop-info">
+              ${ic('up', 'ic')}
+              <b>Clique para enviar ou trocar o banner</b>
+              <small>Recomendado: 1280 × 720 px (16:9) · JPG, PNG ou WebP · Máx. 5 MB</small>
+              <span id="org-banner-info" class="upload-info"></span>
+            </div>
+            <input id="org-banner-file" class="img-check" data-target="org-banner-info" data-thumb="org-banner-thumb" data-maxmb="5" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          </label>
+        </div>
+
+        <div class="cfg-savebar">
+          <button class="btn btn-p lg" type="submit">Salvar alterações</button>
+        </div>
 
         ${ehDonoOuAdmin(ev) ? `
         <div class="zone">
@@ -691,14 +765,14 @@ function vOrg() {
           <div class="zone-b">
             <div>
               <b>${ev.arquivado ? 'Desarquivar evento' : 'Arquivar evento'}</b>
-              <p class="soft">Tira o evento da vitrine e encerra seu acesso (a aba Organização some se este for seu último evento ativo). Os certificados continuam no perfil dos participantes e o HOLOC mantém acesso nos arquivados.</p>
+              <p class="soft">Tira o evento da vitrine e encerra seu acesso ativo. Os certificados continuam disponíveis para os participantes.</p>
             </div>
             <button class="btn btn-w" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ic('box')}${ev.arquivado ? 'Desarquivar' : 'Arquivar evento'}</button>
           </div>
           <div class="zone-b">
             <div>
               <b>Excluir evento</b>
-              <p class="soft">Remove permanentemente o evento e suas inscrições para todos (dona e HOLOC). Os códigos já emitidos continuam validando publicamente.</p>
+              <p class="soft">Remove permanentemente o evento e suas inscrições. Os códigos de certificado já emitidos continuam validando publicamente.</p>
             </div>
             <button class="btn btn-d" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">${ic('trash')}Excluir evento</button>
           </div>
@@ -971,84 +1045,104 @@ function vOrg() {
       funcao: PAPEIS_CERT[state.certPapel].label, atividade: 'Palestra Principal'
     });
     const faltando = ['nome', 'documento'].filter((p) => !texto.includes(`{${p}}`));
+    const presentesQtd = ins.filter((p) => p.presente).length;
 
     corpo = `
-      <div class="two sub on">
-        <div class="card">
-          <div class="form">
-            <label class="f">Função do certificado
-              <select class="inp" id="cert-papel">
-                ${Object.entries(PAPEIS_CERT).map(([k, v]) => {
-                  const qtd = ins.filter((p) => (p.papelCertificado || 'participante') === k).length;
-                  return `<option value="${k}" ${k === state.certPapel ? 'selected' : ''}>${v.label} (${qtd})</option>`;
-                }).join('')}
-              </select>
-            </label>
-            <label class="f">Carga horária (h)
-              <input class="inp" id="cert-horas" type="number" min="1" value="${Number(tipo.horas) || 4}">
-            </label>
+      <div class="cer-grid sub on">
+        <div class="cer-editor">
+          <div class="card">
+            <div class="cfg-sec-head">
+              <h3>1. Modelo por função</h3>
+              <p class="soft">Personalize o texto e a carga horária para cada papel do evento.</p>
+            </div>
+            <div class="form">
+              <label class="f">Função do certificado
+                <select class="inp" id="cert-papel">
+                  ${Object.entries(PAPEIS_CERT).map(([k, v]) => {
+                    const qtd = ins.filter((p) => (p.papelCertificado || 'participante') === k).length;
+                    return `<option value="${k}" ${k === state.certPapel ? 'selected' : ''}>${v.label} (${qtd})</option>`;
+                  }).join('')}
+                </select>
+              </label>
+              <label class="f">Carga horária (h)
+                <input class="inp" id="cert-horas" type="number" min="1" value="${Number(tipo.horas) || 4}">
+              </label>
+            </div>
+            <label class="lbl">Texto do certificado</label>
+            <textarea class="inp" id="cert-texto" rows="4" maxlength="450">${escapeHtml(texto)}</textarea>
+            <small class="soft" id="cert-cnt">${texto.length} / 450 caracteres</small>
+            <div class="phs">
+              ${PLACEHOLDERS_CERT.map((p) => `<button type="button" data-a="ph" data-p="${p}">{${p}}</button>`).join('')}
+            </div>
+            <div id="cert-warn">${faltando.map((p) => `<span class="chip c-warn">Falta {${p}}</span>`).join(' ')}</div>
           </div>
-          <label class="lbl">Texto do certificado</label>
-          <textarea class="inp" id="cert-texto" rows="5" maxlength="450">${escapeHtml(texto)}</textarea>
-          <small class="soft" id="cert-cnt">${texto.length} / 450 caracteres</small>
-          <div class="phs">
-            ${PLACEHOLDERS_CERT.map((p) => `<button type="button" data-a="ph" data-p="${p}">{${p}}</button>`).join('')}
-          </div>
-          <div id="cert-warn">${faltando.map((p) => `<span class="chip c-warn">Falta {${p}}</span>`).join(' ')}</div>
-          <p class="soft" style="margin-top:8px">Configure um modelo diferente para cada função trocando o seletor acima e clicando em <b>Salvar modelo</b>.</p>
 
-          <div class="form">
-            <div>
-              <label class="lbl">Logo esquerda (ex.: UFMA)</label>
-              <label class="drop sm">
-                <div class="prev ${ev.logoEsqUrl ? 'on' : ''}" id="cert-logoe-thumb" style="${ev.logoEsqUrl ? `background-image:url('${escapeHtml(ev.logoEsqUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
-                <small>400 × 200 px · PNG/JPG · Máx. 1 MB</small>
+          <div class="card">
+            <div class="cfg-sec-head">
+              <h3>2. Logos e assinatura</h3>
+              <p class="soft">As áreas tracejadas na prévia ao lado mostram exatamente onde cada imagem entra.</p>
+            </div>
+            <div class="form">
+              <label class="drop-slot">
+                <div class="prev ${ev.logoEsqUrl ? 'on' : ''}" id="cert-logoe-thumb" style="${ev.logoEsqUrl ? `background-image:url('${escapeHtml(ev.logoEsqUrl)}')` : ''}"></div>
+                <span class="drop-slot-txt"><b>Logo esquerda</b><small>Ex.: UFMA · 400×200 · máx. 1 MB</small></span>
                 <input id="cert-logoe-file" class="img-check" data-target="cert-logoe-info" data-thumb="cert-logoe-thumb" data-maxmb="1" type="file" accept="image/png,image/jpeg,image/webp">
                 <span id="cert-logoe-info" class="upload-info"></span>
               </label>
-            </div>
-            <div>
-              <label class="lbl">Logo direita (ex.: evento/HOLOC)</label>
-              <label class="drop sm">
-                <div class="prev ${ev.logoDirUrl ? 'on' : ''}" id="cert-logod-thumb" style="${ev.logoDirUrl ? `background-image:url('${escapeHtml(ev.logoDirUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
-                <small>400 × 200 px · PNG/JPG · Máx. 1 MB</small>
+              <label class="drop-slot">
+                <div class="prev ${ev.logoDirUrl ? 'on' : ''}" id="cert-logod-thumb" style="${ev.logoDirUrl ? `background-image:url('${escapeHtml(ev.logoDirUrl)}')` : ''}"></div>
+                <span class="drop-slot-txt"><b>Logo direita</b><small>Ex.: Evento/HOLOC · 400×200 · máx. 1 MB</small></span>
                 <input id="cert-logod-file" class="img-check" data-target="cert-logod-info" data-thumb="cert-logod-thumb" data-maxmb="1" type="file" accept="image/png,image/jpeg,image/webp">
                 <span id="cert-logod-info" class="upload-info"></span>
               </label>
             </div>
+            <label class="drop-slot" style="margin-top:12px">
+              <div class="prev ${ev.assinaturaUrl ? 'on' : ''}" id="cert-sig-thumb" style="${ev.assinaturaUrl ? `background-image:url('${escapeHtml(ev.assinaturaUrl)}')` : ''}"></div>
+              <span class="drop-slot-txt"><b>Assinatura PNG transparente</b><small>Recomendado: 600 × 200 px · máx. 1 MB</small></span>
+              <input id="cert-sig-file" class="img-check" data-target="cert-sig-info" data-thumb="cert-sig-thumb" data-maxmb="1" type="file" accept="image/png">
+              <span id="cert-sig-info" class="upload-info"></span>
+            </label>
           </div>
 
-          <label class="lbl">Assinatura (PNG transparente — upload Cloudinary)</label>
-          <label class="drop sm">
-            <div class="prev ${ev.assinaturaUrl ? 'on' : ''}" id="cert-sig-thumb" style="${ev.assinaturaUrl ? `background-image:url('${escapeHtml(ev.assinaturaUrl)}');background-size:contain;background-repeat:no-repeat` : ''}"></div>
-            <small>Recomendado: <b>600 × 200 px</b> · PNG transparente · Máx. <b>1 MB</b></small>
-            <input id="cert-sig-file" class="img-check" data-target="cert-sig-info" data-thumb="cert-sig-thumb" data-maxmb="1" type="file" accept="image/png">
-            <span id="cert-sig-info" class="upload-info"></span>
-          </label>
-
-          <div class="form">
-            <label class="f">Nome de quem assina<input class="inp" id="cert-sig-nome" value="${escapeHtml(ev.signatarioNome || '')}"></label>
-            <label class="f">Cargo<input class="inp" id="cert-sig-cargo" value="${escapeHtml(ev.signatarioCargo || '')}"></label>
-          </div>
-
-          <div class="acts" style="margin-top:12px">
-            <button class="btn btn-g" type="button" data-a="save-cert">Salvar modelo</button>
-            <button class="btn btn-g" type="button" data-a="test-pdf">${ic('dl')}PDF de Teste</button>
-            <button class="btn btn-ok" type="button" data-a="emit-certs">${ic('award')}Liberar Certificados</button>
+          <div class="card">
+            <div class="cfg-sec-head">
+              <h3>3. Signatário e emissão</h3>
+              <p class="soft">${presentesQtd} presente(s) elegíveis para receber o certificado neste evento.</p>
+            </div>
+            <div class="form">
+              <label class="f">Nome de quem assina<input class="inp" id="cert-sig-nome" value="${escapeHtml(ev.signatarioNome || '')}"></label>
+              <label class="f">Cargo<input class="inp" id="cert-sig-cargo" value="${escapeHtml(ev.signatarioCargo || '')}"></label>
+            </div>
+            <div class="acts" style="margin-top:14px">
+              <button class="btn btn-g" type="button" data-a="save-cert">Salvar modelo</button>
+              <button class="btn btn-g" type="button" data-a="test-pdf">${ic('dl')}PDF de Teste</button>
+              <button class="btn btn-ok" type="button" data-a="emit-certs">${ic('award')}Liberar Certificados</button>
+            </div>
           </div>
         </div>
 
-        <div class="card">
-          <h3 class="h3" style="margin-top:0">${ic('award')}Prévia A4 paisagem</h3>
+        <div class="card cer-preview-sticky">
+          <div class="row-h" style="margin-bottom:12px">
+            <h3 class="h3" style="margin:0">${ic('award')}Prévia A4 paisagem</h3>
+            <span class="soft" style="font-size:.76rem">Guias não saem no PDF</span>
+          </div>
           <div class="a4">
             <div class="a4-logos">
-              <div>${ev.logoEsqUrl ? `<img src="${escapeHtml(ev.logoEsqUrl)}" alt="Logo esquerda">` : ''}</div>
-              <div>${ev.logoDirUrl ? `<img src="${escapeHtml(ev.logoDirUrl)}" alt="Logo direita">` : ''}</div>
+              ${ev.logoEsqUrl
+                ? `<div class="a4-logo-box"><img src="${escapeHtml(ev.logoEsqUrl)}" alt="Logo esquerda"></div>`
+                : `<div class="a4-slot"><span>Logo esquerda<small>opcional</small></span></div>`}
+              ${ev.logoDirUrl
+                ? `<div class="a4-logo-box"><img src="${escapeHtml(ev.logoDirUrl)}" alt="Logo direita"></div>`
+                : `<div class="a4-slot"><span>Logo direita<small>opcional</small></span></div>`}
             </div>
             <b>CERTIFICADO</b>
             <div class="a4-body" id="cert-prev">${escapeHtml(previa)}</div>
-            ${ev.assinaturaUrl ? `<img class="a4-sig-img" src="${escapeHtml(ev.assinaturaUrl)}" alt="Assinatura">` : ''}
-            <div class="a4-sig">${escapeHtml(ev.signatarioNome || 'Coordenação HOLOC')}<small>${escapeHtml(ev.signatarioCargo || 'HOLOC / UFMA')}</small></div>
+            <div class="a4-sig-wrap">
+              ${ev.assinaturaUrl
+                ? `<img class="a4-sig-img" src="${escapeHtml(ev.assinaturaUrl)}" alt="Assinatura">`
+                : `<div class="a4-slot a4-slot-sig"><span>Assinatura PNG (opcional)</span></div>`}
+              <div class="a4-sig">${escapeHtml(ev.signatarioNome || 'Coordenação HOLOC')}<small>${escapeHtml(ev.signatarioCargo || 'HOLOC / UFMA')}</small></div>
+            </div>
             <div class="seal">${ic('award')}</div>
           </div>
         </div>
@@ -1065,6 +1159,7 @@ function vOrg() {
   }
 
   return `
+    ${avisoPend}
     <div class="row-h">
       <select id="evsel" class="inp" aria-label="Selecionar evento">
         ${ger.map((x) => `<option value="${escapeHtml(x.id)}" ${x.id === ev.id ? 'selected' : ''}>${escapeHtml(x.titulo)}</option>`).join('')}
@@ -1090,8 +1185,17 @@ function vAdmin() {
   }
   const m = contarEventosDoMes();
   const pend = eventosPendentes();
+  const publicadosQtd = state.eventos.filter((e) => !e.arquivado && e.status === 'publicado').length;
+  const arquivadosQtd = state.eventos.filter((e) => Boolean(e.arquivado)).length;
+  const totalInsGeral = state.eventos.reduce((acc, e) => acc + (Number(e.totalInscritos) || 0), 0);
   const pctSaude = Math.min(100, m * 2);
   const corSaude = m > 50 ? 'linear-gradient(90deg,#f59e0b,#ef4444)' : m > 39 ? 'linear-gradient(90deg,#14b8a6,#f59e0b)' : 'linear-gradient(90deg,#14b8a6,#10b981)';
+
+  const hoje = new Date();
+  const proxReset = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
+  const diasReset = Math.max(1, Math.ceil((proxReset.getTime() - new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime()) / 86400000));
+  const dataResetFmt = proxReset.toLocaleDateString('pt-BR');
+
   const termo = state.adminBusca.trim().toLowerCase();
   const filtrados = state.eventos.filter((ev) => {
     const ownerOk = state.adminOwnerFilter === 'todos' || ev.ownerUid === state.adminOwnerFilter;
@@ -1100,14 +1204,36 @@ function vAdmin() {
     return ownerOk && stOk && txtOk;
   });
 
+  if (state.adminSort === 'inscritos') {
+    filtrados.sort((a, b) => (Number(b.totalInscritos) || 0) - (Number(a.totalInscritos) || 0));
+  } else if (state.adminSort === 'data') {
+    filtrados.sort((a, b) => String(a.dataInicio || '9999').localeCompare(String(b.dataInicio || '9999')));
+  } else {
+    filtrados.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+  }
+
+  const visEv = filtrados.slice(0, state.adminEvLimit);
+  const visUsers = state.usuariosAdmin.slice(0, state.adminUserLimit);
+
   return `
-    <div class="card">
-      <div class="row-h">
-        <h3 style="margin:0">Medidor mensal de saúde</h3>
-        <b>${m} / 50 eventos neste mês</b>
+    <div class="card adm-meter">
+      <div class="row-h wrap">
+        <div>
+          <h3 style="margin:0">Medidor mensal de saúde</h3>
+          <p class="soft" style="margin:4px 0 0">${m > 50 ? 'Acima de 50/mês — acompanhe o consumo gratuito.' : 'Saudável dentro da cota gratuita (recomendado até 50/mês).'}</p>
+        </div>
+        <div class="adm-meter-r">
+          <b>${m} / 50 eventos neste mês</b>
+          <span class="chip b-info">Reseta em ${escapeHtml(dataResetFmt)} · ${diasReset === 1 ? 'falta 1 dia' : `faltam ${diasReset} dias`}</span>
+        </div>
       </div>
-      <div class="bar big"><i style="--w:${pctSaude}%;background:${corSaude}"></i></div>
-      <p class="soft" style="margin-top:8px">${m > 50 ? 'Acima de 50/mês — ainda funciona, mas vale acompanhar o consumo gratuito.' : 'Saudável dentro da cota gratuita (recomendado até 50/mês).'}</p>
+      <div class="bar big" style="margin-top:14px"><i style="--w:${pctSaude}%;background:${corSaude}"></i></div>
+      <div class="kpis adm-kpis">
+        <div class="kpi"><b>${publicadosQtd}</b><span>Publicados</span></div>
+        <div class="kpi"><b>${pend.length}</b><span>Pendentes</span></div>
+        <div class="kpi"><b>${arquivadosQtd}</b><span>Arquivados</span></div>
+        <div class="kpi"><b>${totalInsGeral}</b><span>Inscritos no total</span></div>
+      </div>
     </div>
 
     <h3 class="h3">${ic('check')}Fila de aprovação ${pend.length ? `<span class="chip c-warn">${pend.length}</span>` : ''}</h3>
@@ -1125,10 +1251,10 @@ function vAdmin() {
       `).join('') || '<p class="soft">Nenhum evento pendente de aprovação.</p>'}
     </div>
 
-    <h3 class="h3" id="admin-eventos-panel">${ic('cal')}Todos os eventos (${state.eventos.length})</h3>
+    <h3 class="h3" id="admin-eventos-panel">${ic('cal')}Todos os eventos (${filtrados.length})</h3>
     <div class="card">
-      <div class="filt">
-        <input id="admin-busca" class="inp" placeholder="Buscar por título ou e-mail da criadora…" value="${escapeHtml(state.adminBusca)}">
+      <div class="filt adm-filt">
+        <input id="admin-busca" class="inp" placeholder="Buscar por título ou e-mail…" value="${escapeHtml(state.adminBusca)}">
         <select id="admin-owner-filter" class="inp">
           <option value="todos">Todas as contas</option>
           ${[...new Map(state.eventos.filter((e) => e.ownerUid).map((e) => [e.ownerUid, e.ownerEmail || e.ownerUid])).entries()]
@@ -1140,25 +1266,52 @@ function vAdmin() {
           <option value="pendente_aprovacao" ${state.adminStatusFilter === 'pendente_aprovacao' ? 'selected' : ''}>Pendentes</option>
           <option value="arquivado" ${state.adminStatusFilter === 'arquivado' ? 'selected' : ''}>Arquivados</option>
         </select>
+        <select id="admin-sort" class="inp">
+          <option value="recentes" ${state.adminSort === 'recentes' ? 'selected' : ''}>Mais recentes</option>
+          <option value="data" ${state.adminSort === 'data' ? 'selected' : ''}>Próxima data</option>
+          <option value="inscritos" ${state.adminSort === 'inscritos' ? 'selected' : ''}>Mais inscritos</option>
+        </select>
       </div>
-      ${filtrados.map((ev) => `
-        <div class="li">
-          <div class="grow">
-            <b>${escapeHtml(ev.titulo)}</b> ${ev.arquivado ? '<span class="chip c-warn">Arquivado</span>' : ''}
-            <p class="soft">${escapeHtml(ev.ownerEmail || 'sem conta')} · ${escapeHtml(ev.status || 'publicado')}</p>
-          </div>
-          <div class="acts">
-            <button class="btn btn-g" type="button" data-a="toggle-dest" data-id="${escapeHtml(ev.id)}">${ev.destaque ? 'Em destaque' : 'Destacar'}</button>
-            <button class="btn btn-w" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ic('box')}${ev.arquivado ? 'Desarquivar' : 'Arquivar'}</button>
-            <button class="btn btn-d" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">${ic('trash')}Excluir</button>
-          </div>
+      <div class="adm-table">
+        <div class="adm-tr adm-th">
+          <span>Evento / Criadora</span>
+          <span>Data</span>
+          <span>Inscritos</span>
+          <span>Status</span>
+          <span style="text-align:right">Ações</span>
         </div>
-      `).join('') || '<p class="soft">Nenhum evento encontrado para este filtro.</p>'}
+        ${visEv.map((ev) => {
+          const stLbl = ev.arquivado ? 'Arquivado' : ev.status === 'pendente_aprovacao' ? 'Pendente' : ev.status === 'ajustes_solicitados' ? 'Ajuste' : 'Publicado';
+          const stCls = ev.arquivado ? '' : ev.status === 'publicado' ? 'c-ok' : ev.status === 'pendente_aprovacao' ? 'c-warn' : 'c-bad';
+          return `
+            <div class="adm-tr">
+              <div class="adm-td-main">
+                <b>${escapeHtml(ev.titulo)}</b>
+                <small class="soft">${escapeHtml(ev.ownerEmail || 'sem conta')}</small>
+              </div>
+              <span class="adm-td soft">${escapeHtml(ev.dataInicio ? formatarDataEventoCurta(ev.dataInicio) : '—')}</span>
+              <span class="adm-td"><b>${Number(ev.totalInscritos) || 0}</b>${ev.vagasMaximas > 0 ? `<small class="soft">/${ev.vagasMaximas}</small>` : ''}</span>
+              <span class="adm-td"><span class="chip ${stCls}">${stLbl}</span></span>
+              <div class="adm-td acts">
+                <button class="btn btn-g btn-sm" type="button" data-a="toggle-dest" data-id="${escapeHtml(ev.id)}">${ev.destaque ? 'Em destaque' : 'Destacar'}</button>
+                <button class="btn btn-w btn-sm" type="button" data-a="toggle-arch" data-id="${escapeHtml(ev.id)}">${ic('box')}${ev.arquivado ? 'Reativar' : 'Arquivar'}</button>
+                <button class="btn btn-d btn-sm" type="button" data-a="del-ev" data-id="${escapeHtml(ev.id)}">${ic('trash')}Excluir</button>
+              </div>
+            </div>
+          `;
+        }).join('') || '<p class="soft" style="padding:14px 0">Nenhum evento encontrado para este filtro.</p>'}
+      </div>
+      ${filtrados.length > visEv.length ? `
+        <div class="adm-more">
+          <span class="soft">Mostrando ${visEv.length} de ${filtrados.length}</span>
+          <button class="btn btn-g" type="button" data-a="admin-more-ev">Mostrar mais</button>
+        </div>
+      ` : ''}
     </div>
 
     <h3 class="h3">${ic('users')}Usuários e Papéis (${state.usuariosAdmin.length})</h3>
     <div class="card">
-      ${state.usuariosAdmin.map((u) => {
+      ${visUsers.map((u) => {
         const qtdCriados = state.eventos.filter((e) => e.ownerUid === u.uid).length;
         return `
           <div class="li">
@@ -1167,7 +1320,7 @@ function vAdmin() {
               <p class="soft">${escapeHtml(u.email)} · ${qtdCriados} evento(s) criado(s)</p>
             </div>
             <div class="acts">
-              ${qtdCriados > 0 ? `<button class="btn btn-g" type="button" data-a="filter-owner" data-uid="${escapeHtml(u.uid)}">Ver eventos</button>` : ''}
+              ${qtdCriados > 0 ? `<button class="btn btn-g btn-sm" type="button" data-a="filter-owner" data-uid="${escapeHtml(u.uid)}">Ver eventos</button>` : ''}
               <select class="inp inp-sm sel-user-role" data-uid="${escapeHtml(u.uid)}">
                 ${['participante', 'organizer', 'super_admin'].map((r) => `<option value="${r}" ${u.papel === r ? 'selected' : ''}>${r}</option>`).join('')}
               </select>
@@ -1175,6 +1328,12 @@ function vAdmin() {
           </div>
         `;
       }).join('') || '<p class="soft">Nenhum usuário listado.</p>'}
+      ${state.usuariosAdmin.length > visUsers.length ? `
+        <div class="adm-more">
+          <span class="soft">Mostrando ${visUsers.length} de ${state.usuariosAdmin.length}</span>
+          <button class="btn btn-g" type="button" data-a="admin-more-users">Mostrar mais</button>
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -1187,7 +1346,8 @@ function pintarQrCodes() {
     box.innerHTML = '';
     try {
       if (typeof window.QRCode === 'function') {
-        new window.QRCode(box, { text: code, width: 140, height: 140, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel?.M ?? 0 });
+        const qSz = box.closest('.qr-big-box') ? 210 : 140;
+        new window.QRCode(box, { text: code, width: qSz, height: qSz, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel?.M ?? 0 });
         return;
       }
       if (window.QRCode?.toCanvas) {
@@ -1211,16 +1371,18 @@ function pintarQrCodes() {
 function renderViewOnly() {
   const html = { eventos: vEventos, perfil: vPerfil, org: vOrg, admin: vAdmin }[state.tab]();
   $('#view').innerHTML = `<section class="view on">${html}</section>`;
-  if (state.tab === 'perfil') pintarQrCodes();
 }
 
 function render() {
   const pendCount = eventosPendentes().length;
+  const temMeusEventos = Boolean(state.user && (state.papel === 'super_admin' || eventosGerenciaveis().length > 0 || state.eventos.some((e) => e.ownerUid === state.user.uid)));
+
   const tabs = [['eventos', 'Eventos']];
-  if (state.user) tabs.push(['perfil', 'Meu Perfil']);
-  if (state.user && (state.papel === 'super_admin' || eventosGerenciaveis().length > 0)) tabs.push(['org', 'Organização']);
+  if (state.user) tabs.push(['perfil', 'Meus ingressos']);
   if (state.user && state.papel === 'super_admin') tabs.push(['admin', 'Gerenciamento']);
-  if (!tabs.some(([k]) => k === state.tab)) state.tab = 'eventos';
+
+  const tabValida = tabs.some(([k]) => k === state.tab) || (state.tab === 'org' && temMeusEventos);
+  if (!tabValida) state.tab = 'eventos';
 
   $('#tabs').innerHTML =
     tabs.map(([k, lbl]) => `<button type="button" class="${k === state.tab ? 'on' : ''}" data-a="tab" data-t="${k}">${lbl}${k === 'admin' && pendCount ? ` <span class="chip c-warn">${pendCount}</span>` : ''}</button>`).join('') +
@@ -1238,14 +1400,42 @@ function render() {
   if (!state.user) {
     $('#auth').innerHTML = '<button class="btn btn-g" type="button" data-a="login">Entrar com Google</button>';
   } else {
-    const nome = state.user.displayName || 'Perfil';
+    const u = state.perfil || {};
+    const nome = u.nome || state.user.displayName || 'Participante';
+    const email = state.user.email || '';
     const foto = state.user.photoURL
       ? `<img src="${escapeHtml(state.user.photoURL)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
       : escapeHtml(nome[0].toUpperCase());
-    $('#auth').innerHTML = `<button class="avatar" type="button" data-a="tab" data-t="perfil" aria-label="${escapeHtml(nome)}">${foto}</button>`;
+    $('#auth').innerHTML = `
+      <div class="user-dd">
+        <button class="avatar" type="button" data-a="toggle-user-menu" aria-expanded="${state.userMenuOpen ? 'true' : 'false'}" aria-label="Menu de ${escapeHtml(nome)}">${foto}</button>
+        ${state.userMenuOpen ? `
+          <div class="user-menu" role="menu">
+            <div class="user-menu-head">
+              <div class="avatar sm">${foto}</div>
+              <div class="grow" style="min-width:0">
+                <b>${escapeHtml(nome)}</b>
+                <small class="soft">${escapeHtml(email)}</small>
+              </div>
+            </div>
+            <div class="user-menu-list">
+              <button type="button" data-a="edit-perfil">${ic('user')}<span>Minha conta</span></button>
+              <button type="button" data-a="tab" data-t="perfil">${ic('ticket')}<span>Meus ingressos</span></button>
+              ${temMeusEventos ? `<button type="button" data-a="tab" data-t="org">${ic('cal')}<span>Meus eventos</span></button>` : ''}
+            </div>
+            <div class="user-menu-foot">
+              <button type="button" class="is-danger" data-a="logout">${ic('x')}<span>Sair</span></button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
   }
 
-  $('#fcats').textContent = CATEGORIAS.slice(1).filter((c) => c !== 'Com Coffee Break').join(' · ');
+  $('#fcats').innerHTML = CATEGORIAS.slice(1)
+    .filter((c) => c !== 'Com Coffee Break')
+    .map((c) => `<a href="#" data-a="ftr-cat" data-c="${escapeHtml(c)}">${escapeHtml(c)}</a>`)
+    .join('');
   $('#app-version').textContent = APP_VERSION;
   renderViewOnly();
 }
@@ -1395,10 +1585,67 @@ function openEditarPerfilModal() {
           <label class="f">Nome completo (sai no certificado)<input class="inp" name="nome" required value="${escapeHtml(u.nome || state.user?.displayName || '')}"></label>
           <label class="f">CPF ou matrícula<input class="inp" name="documento" required value="${escapeHtml(u.documento || '')}" placeholder="000.000.000-00 ou matrícula"></label>
           <label class="f">Vínculo / curso<input class="inp" name="vinculo" value="${escapeHtml(u.vinculo || '')}" placeholder="Ex.: UFMA - Hotelaria"></label>
-          <button class="btn btn-p full" type="submit">Salvar perfil</button>
+          <button class="btn btn-p full" type="submit">Salvar dados</button>
+          <div class="account-sep"></div>
+          <button class="btn btn-d full" type="button" data-a="del-account">${ic('trash')}Excluir minha conta (LGPD)</button>
         </div>
       </div>
     </form>
+  `);
+}
+
+function openQrModal(eventoId) {
+  const item = state.meusInscritos.find((x) => x.evento.id === eventoId);
+  if (!item) return;
+  const { evento, inscricao } = item;
+  const pagPendente = isPagamentoPendente(evento, inscricao);
+  openModal(`
+    <div class="sheet sm qr-modal">
+      ${closeBtnHtml}
+      <div class="m-pad" style="text-align:center">
+        <span class="badge ${pagPendente ? 'c-warn' : inscricao.presente ? 'c-ok' : 'b-teal'}">
+          ${pagPendente ? 'Pagamento pendente' : inscricao.presente ? `Presente · ${formatarHoraCurta(inscricao.checkinEm)}` : 'Ingresso ativo'}
+        </span>
+        <h2 style="margin:12px 0 4px">${escapeHtml(evento.titulo)}</h2>
+        <p class="soft">${escapeHtml(formatarDataEventoCurta(evento.dataInicio))} · ${escapeHtml(evento.local || 'UFMA')}</p>
+        <div class="qr-big-box ${pagPendente ? 'is-locked' : ''}">
+          <div class="qr-real" data-qr="${escapeHtml(inscricao.tokenQr || '')}"></div>
+        </div>
+        <p class="code" style="font-size:1rem">${escapeHtml(inscricao.tokenQr || '—')}</p>
+        <p class="soft" style="margin-top:6px">${pagPendente ? 'Aguardando confirmação do pagamento pela organização.' : 'Apresente este código na portaria do evento.'}</p>
+        ${pagPendente ? `<button class="btn btn-w full" style="margin-top:14px" type="button" data-a="open-pix-modal" data-ev="${escapeHtml(evento.id)}">Ver Pix / pagamento</button>` : ''}
+      </div>
+    </div>
+  `);
+  pintarQrCodes();
+}
+
+function openPixModal(eventoId) {
+  const item = state.meusInscritos.find((x) => x.evento.id === eventoId);
+  if (!item) return;
+  const { evento } = item;
+  openModal(`
+    <div class="sheet sm">
+      ${closeBtnHtml}
+      <div class="m-pad">
+        <h2 style="margin-bottom:6px">Pagamento via Pix</h2>
+        <p class="soft">${escapeHtml(evento.titulo)}</p>
+        <div class="pix-box" style="margin-top:14px">
+          <div class="pix-box-head">
+            <b>Valor da inscrição</b>
+            <span class="chip c-warn">${escapeHtml(formatarValorBrl(evento.valorInscricao))}</span>
+          </div>
+          ${evento.pixChave ? `
+            <div class="pix-key">
+              <code>${escapeHtml(evento.pixChave)}</code>
+              <button class="btn btn-p" type="button" data-a="copy-pix" data-pix="${escapeHtml(evento.pixChave)}">Copiar chave</button>
+            </div>
+          ` : ''}
+          ${evento.pagamentoLink ? `<a class="btn btn-p full" href="${escapeHtml(evento.pagamentoLink)}" target="_blank" rel="noopener noreferrer">Abrir link de pagamento</a>` : ''}
+          <p class="soft" style="margin:0">${escapeHtml(evento.pagamentoInstrucoes || 'Após pagar, envie o comprovante para a organização confirmar seu ingresso.')}</p>
+        </div>
+      </div>
+    </div>
   `);
 }
 
@@ -1493,7 +1740,7 @@ function openLgpdModal() {
    Ações
    -------------------------------------------------------------------------- */
 const ACTIONS = {
-  tab: (d) => { pararScanner(); state.tab = d.t; assinarPortariaSeNecessario(); render(); },
+  tab: (d) => { state.userMenuOpen = false; pararScanner(); state.tab = d.t; assinarPortariaSeNecessario(); render(); },
   'org-sub': (d) => { pararScanner(); state.orgSub = d.k; renderViewOnly(); },
   cat: (d) => { state.cat = d.c; renderViewOnly(); },
   all: () => { state.cat = 'Todos'; state.q = ''; $('#q').value = ''; renderViewOnly(); },
@@ -1502,7 +1749,7 @@ const ACTIONS = {
   'close-btn': closeModal,
   focus: () => { state.tab = 'eventos'; render(); $('#q').focus(); },
   create: () => (!state.user ? toast('Entre com Google para criar um evento.') : openCriarEventoModal()),
-  'edit-perfil': openEditarPerfilModal,
+  'edit-perfil': () => { state.userMenuOpen = false; render(); openEditarPerfilModal(); },
   'del-account': openExcluirContaModal,
   'open-sorteio-cfg': openSorteioCfgModal,
   'clear-sorteios': async () => {
@@ -1537,7 +1784,7 @@ const ACTIONS = {
       toast(`Não foi possível entrar com Google (${err?.code || 'erro'}).`);
     }
   },
-  logout: async () => {
+  logout: async () => { state.userMenuOpen = false;
     pararScanner(); pararListenerPortaria();
     await sairDaConta();
     state.user = null; state.perfil = null; state.papel = 'participante'; state.tab = 'eventos';
@@ -1558,6 +1805,35 @@ const ACTIONS = {
       closeModal();
       await recarregarDados();
     } catch (err) { toast(err?.message || 'Erro ao realizar inscrição.'); }
+  },
+  'toggle-user-menu': () => {
+    state.userMenuOpen = !state.userMenuOpen;
+    render();
+  },
+  'ing-filtro': (d) => {
+    state.ingFiltro = d.f || 'ativos';
+    renderViewOnly();
+  },
+  'open-qr-modal': (d) => openQrModal(d.ev),
+  'open-pix-modal': (d) => openPixModal(d.ev),
+  'cancel-ins': async (d) => {
+    if (!state.user) return;
+    if (!window.confirm('Cancelar sua inscrição neste evento? Sua vaga será liberada para outro participante.')) return;
+    try {
+      await cancelarMinhaInscricao(d.ev, state.user.uid);
+      toast('Inscrição cancelada.');
+      await recarregarDados();
+    } catch {
+      toast('Não foi possível cancelar agora.');
+    }
+  },
+  'admin-more-ev': () => { state.adminEvLimit += 10; renderViewOnly(); },
+  'admin-more-users': () => { state.adminUserLimit += 10; renderViewOnly(); },
+  'ftr-cat': (d) => {
+    state.cat = d.c || 'Todos';
+    state.tab = 'eventos';
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   },
   'copy-pix': async (d) => {
     try {
@@ -1969,11 +2245,30 @@ document.addEventListener('input', (e) => {
   }
 });
 
+document.addEventListener('click', (e) => {
+  if (state.userMenuOpen && !e.target.closest('.user-dd')) {
+    state.userMenuOpen = false;
+    render();
+  }
+});
+
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'novo-is-pago') {
     const box = $('#novo-pago-fields'); if (box) box.style.display = e.target.checked ? 'block' : 'none';
   } else if (e.target.id === 'org-is-pago') {
     const box = $('#org-pago-fields'); if (box) box.style.display = e.target.checked ? 'block' : 'none';
+  } else if (e.target.id === 'org-tem-cb') {
+    const cbRel = $('#org-cb-release');
+    const cbCard = $('#org-cb-release-card');
+    if (cbRel) {
+      cbRel.disabled = !e.target.checked;
+      if (!e.target.checked) cbRel.checked = false;
+    }
+    if (cbCard) cbCard.classList.toggle('is-disabled', !e.target.checked);
+  } else if (e.target.id === 'admin-sort') {
+    state.adminSort = e.target.value;
+    state.adminEvLimit = 10;
+    renderViewOnly();
   }
   if (e.target.id === 'evsel') {
     state.orgEventoId = e.target.value; assinarPortariaSeNecessario(); renderViewOnly();

@@ -148,3 +148,35 @@
   .grid.grid-2{grid-template-columns:1fr}
   .toolbar-cat{align-items:flex-start;flex-direction:column;gap:8px}
 }
+
+/* v2.1.0 — Responsivo: Ingressos, Configurações, Certificados, Admin & Rodapé */
+@media (max-width: 1024px) {
+  .tk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cer-grid { grid-template-columns: minmax(0, 1fr); }
+  .cer-preview-sticky { position: static; }
+  .adm-filt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-tr { grid-template-columns: minmax(180px, 1.8fr) minmax(110px, 1fr) 76px 96px auto; gap: 10px; }
+}
+
+@media (max-width: 780px) {
+  .cfg-toggles { grid-template-columns: minmax(0, 1fr); }
+  .adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ftr-grid { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .ftr-bottom { flex-direction: column; align-items: flex-start; }
+}
+
+@media (max-width: 720px) {
+  .tk-grid { grid-template-columns: minmax(0, 1fr); }
+  .ing-head { align-items: flex-start; }
+  .adm-filt { grid-template-columns: minmax(0, 1fr); }
+  .adm-th { display: none; }
+  .adm-tr {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 14px;
+  }
+  .adm-meter-r { text-align: left; }
+  .drop-banner { flex-direction: column; align-items: flex-start; }
+  .cfg-savebar .btn { width: 100%; }
+  .user-menu { right: -4px; width: min(270px, calc(100vw - 24px)); }
+}

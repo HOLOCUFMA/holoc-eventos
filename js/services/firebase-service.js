@@ -99,7 +99,7 @@ export async function carregarEventosTodos() {
   return Object.entries(raw).map(([id, node]) => ({
     id,
     ...(node?.info || {}),
-    totalInscritos: node?.inscricoes ? Object.keys(node.inscricoes).length : 0,
+    totalInscritos: node?.inscricoes ? Object.values(node.inscricoes).filter((i) => !i?.cancelado).length : 0,
     tiposCertificado: node?.tiposCertificado || {},
     sorteios: node?.sorteios ? Object.values(node.sorteios) : []
   }));
@@ -292,6 +292,13 @@ export async function registrarPagamento(eventoId, uid, pago = true) {
   await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${uid}`), {
     pagamentoStatus: pago ? 'pago' : 'pendente',
     pagoEm: pago ? new Date().toISOString() : null
+  });
+}
+
+export async function cancelarMinhaInscricao(eventoId, uid) {
+  await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${uid}`), {
+    cancelado: true,
+    canceladoEm: new Date().toISOString()
   });
 }
 

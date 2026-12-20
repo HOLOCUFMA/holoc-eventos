@@ -77,12 +77,31 @@
   </main>
 
   <footer class="ftr">
-    <div class="ftr-in">
-      <div><b>HOLOC / UFMA</b> · Laboratório de Hospitalidade e Lazer · <span id="app-version">v2.0.9</span></div>
-      <p id="fcats" class="soft ftr-cats"></p>
-      <div>
-        <a href="#" data-a="valid">Validar Certificado</a> ·
-        <a href="#" data-a="lgpd">Privacidade (LGPD)</a>
+    <div class="ftr-grid">
+      <div class="ftr-col ftr-brand-col">
+        <a class="brand ftr-logo" href="#" data-a="tab" data-t="eventos" aria-label="HOLOC Eventos">
+          <img src="assets/img/Logo Holoc novo branco.svg" alt="HOLOC UFMA">
+          <span class="brand-t"><b>Eventos</b><small>Laboratório de Hospitalidade e Lazer · UFMA</small></span>
+        </a>
+        <p class="soft ftr-desc">Plataforma oficial de eventos, credenciamento por QR Code, sorteios auditáveis e certificados digitais do HOLOC.</p>
+      </div>
+      <div class="ftr-col">
+        <h4>Categorias</h4>
+        <div id="fcats" class="ftr-list"></div>
+      </div>
+      <div class="ftr-col">
+        <h4>Plataforma</h4>
+        <div class="ftr-list">
+          <a href="#" data-a="valid">Validar Certificado</a>
+          <a href="#" data-a="lgpd">Privacidade (LGPD)</a>
+          <a href="#" data-a="create">Criar evento</a>
+        </div>
+      </div>
+    </div>
+    <div class="ftr-bottom">
+      <div class="ftr-meta">
+        <span>HOLOC / UFMA · São Luís, MA</span>
+        <span class="chip ftr-ver" id="app-version">v2.1.0</span>
       </div>
       <p class="soft dev-sign">Desenvolvido por <b>Glauberson Portugal</b></p>
     </div>
@@ -91,7 +110,7 @@
   <nav class="bnav" aria-label="Navegação móvel">
     <button type="button" data-a="tab" data-t="eventos" class="on"><svg class="ic"><use href="#i-home"/></svg>Eventos</button>
     <button type="button" data-a="focus"><svg class="ic"><use href="#i-search"/></svg>Buscar</button>
-    <button type="button" data-a="tab" data-t="perfil"><svg class="ic"><use href="#i-user"/></svg>Perfil</button>
+    <button type="button" data-a="tab" data-t="perfil"><svg class="ic"><use href="#i-ticket"/></svg>Ingressos</button>
   </nav>
 
   <div id="modal" class="modal" data-a="close" role="dialog" aria-modal="true"></div>
