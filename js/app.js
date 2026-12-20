@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * HOLOC Eventos v2.0.8 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
+ * HOLOC Eventos v2.0.9 — Aplicação Real (Firebase + Cloudinary + QR + PDF)
  * Design System & Animações integrados | Zero dados falsos
  * Arquivo: js/app.js
  * ==========================================================================
@@ -388,15 +388,6 @@ function vEventos() {
     `;
   };
 
-  const secao = (titulo, st) => {
-    const lista = pubs.filter((e) => classificarStatusEvento(e) === st);
-    if (!lista.length) return '';
-    return `
-      <div class="sec"><h2>${escapeHtml(titulo)}</h2><a href="#" data-a="all">Ver todos</a></div>
-      <div class="grid">${lista.map(renderCard).join('')}</div>
-    `;
-  };
-
   if (!pubs.length && !state.q && state.cat === 'Todos') {
     return `
       <div class="empty">
@@ -408,28 +399,81 @@ function vEventos() {
     `;
   }
 
+  // Quando há mais de 1 evento e sem busca ativa, exibe o destaque compacto no topo sem duplicá-lo na grade
+  const usarHero = Boolean(hero && pubs.length > 1 && !state.q && state.cat === 'Todos');
+  const listaBase = usarHero ? pubs.filter((e) => e.id !== hero.id) : pubs;
+
+  const secao = (titulo, st) => {
+    const lista = listaBase.filter((e) => classificarStatusEvento(e) === st);
+    if (!lista.length) return '';
+    const gridCls = lista.length === 1 ? 'grid grid-1' : lista.length === 2 ? 'grid grid-2' : 'grid';
+    return `
+      <div class="sec">
+        <h2>${escapeHtml(titulo)}</h2>
+        ${lista.length > 3 ? '<a href="#" data-a="all">Ver todos</a>' : `<span class="sec-count">${lista.length} ${lista.length === 1 ? 'evento' : 'eventos'}</span>`}
+      </div>
+      <div class="${gridCls}">${lista.map((ev, i) => {
+        if (lista.length === 1) {
+          const [cls, lbl] = renderBadgeStatus(ev);
+          const resumo = String(ev.descricao || '').trim();
+          return `
+            <article class="ev ev-wide" style="--i:${i}" data-a="open" data-id="${escapeHtml(ev.id)}">
+              <div class="ev-img">
+                <i style="${bgStyle(ev)}"></i>
+                <span class="chip ${cls}">${escapeHtml(lbl)}</span>
+              </div>
+              <div class="ev-b">
+                <span class="ev-eyebrow">${ev.destaque ? 'Em destaque' : escapeHtml(ev.categoria || 'Evento')}</span>
+                <h4>${escapeHtml(ev.titulo)}</h4>
+                ${resumo ? `<p class="ev-desc">${escapeHtml(resumo)}</p>` : ''}
+                <p class="meta">
+                  <span>${ic('cal')}${escapeHtml(formatarDataEventoCurta(ev.dataInicio))}</span>
+                  <span>${ic('pin')}${escapeHtml(ev.local || 'UFMA')}</span>
+                </p>
+                <div class="ev-cta">
+                  <button class="btn btn-p" type="button" data-a="open" data-id="${escapeHtml(ev.id)}">Ver detalhes e inscrever-se</button>
+                </div>
+              </div>
+            </article>
+          `;
+        }
+        return renderCard(ev, i);
+      }).join('')}</div>
+    `;
+  };
+
   const corpo =
     secao('Inscrições abertas', 'aberto') +
     secao('Em breve', 'breve') +
     secao('Encerrados (Certificados)', 'encerrado');
 
+  const heroStatus = hero ? renderBadgeStatus(hero) : null;
+
   return `
-    ${hero ? `
-      <article class="hero" data-a="open" data-id="${escapeHtml(hero.id)}" style="cursor:pointer">
-        <div class="hero-bg ${hero.bannerUrl ? 'has-img' : ''}" style="${bgStyle(hero)}"></div>
+    ${usarHero ? `
+      <article class="hero hero-split" data-a="open" data-id="${escapeHtml(hero.id)}">
         <div class="hero-c">
-          <span class="badge b-teal">${hero.destaque ? 'Em destaque' : escapeHtml(hero.categoria || 'Evento')}</span>
+          <div class="hero-tags">
+            <span class="badge b-teal">${hero.destaque ? 'Em destaque' : escapeHtml(hero.categoria || 'Evento')}</span>
+            ${heroStatus ? `<span class="chip ${heroStatus[0]}">${escapeHtml(heroStatus[1])}</span>` : ''}
+          </div>
           <h1>${escapeHtml(hero.titulo)}</h1>
           <p class="meta">
             <span>${ic('cal')}${escapeHtml(formatarDataEventoCurta(hero.dataInicio))}</span>
             <span>${ic('pin')}${escapeHtml(hero.local || 'UFMA')}</span>
           </p>
-          <button class="btn btn-p lg" type="button" data-a="open" data-id="${escapeHtml(hero.id)}">Ver detalhes e inscrever-se</button>
+          <button class="btn btn-p" type="button" data-a="open" data-id="${escapeHtml(hero.id)}">Ver detalhes e inscrever-se</button>
+        </div>
+        <div class="hero-media">
+          <i style="${bgStyle(hero)}"></i>
         </div>
       </article>
     ` : ''}
-    <div class="pills">
-      ${CATEGORIAS.map((c) => `<button type="button" class="pill ${c === state.cat ? 'on' : ''}" data-a="cat" data-c="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+    <div class="toolbar-cat">
+      <div class="pills">
+        ${CATEGORIAS.map((c) => `<button type="button" class="pill ${c === state.cat ? 'on' : ''}" data-a="cat" data-c="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+      </div>
+      <span class="cat-total">${pubs.length} ${pubs.length === 1 ? 'evento' : 'eventos'}</span>
     </div>
     ${corpo || '<div class="empty"><p>Nenhum evento encontrado para esse filtro.</p></div>'}
   `;

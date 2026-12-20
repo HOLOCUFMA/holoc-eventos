@@ -139,3 +139,12 @@
   .live-reel-wrap { min-height: 0; }
   .m-ban { min-height: 150px; }
 }
+
+/* v2.0.9 — Vitrine compacta no mobile */
+@media(max-width:780px){
+  .hero.hero-split,.ev.ev-wide{grid-template-columns:1fr}
+  .hero-media{order:-1;min-height:180px;aspect-ratio:16/9}
+  .ev.ev-wide .ev-img{min-height:180px;aspect-ratio:16/9}
+  .grid.grid-2{grid-template-columns:1fr}
+  .toolbar-cat{align-items:flex-start;flex-direction:column;gap:8px}
+}

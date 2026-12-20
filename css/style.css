@@ -934,3 +934,106 @@ body:has(.modal.on) { overflow: hidden; }
   .exp:hover { transform: translateY(-3px); }
   .btn-p:hover:not(:disabled) { transform: translateY(-1px); }
 }
+
+/* ==========================================================================
+   HOLOC Eventos v2.0.9 — Vitrine Compacta & Distribuição Equilibrada
+   ========================================================================== */
+.hero.hero-split{
+  display:grid;
+  grid-template-columns:1.15fr 1fr;
+  align-items:stretch;
+  min-height:0;
+  border-radius:var(--r-lg,18px);
+  background:var(--card);
+  border:1px solid var(--line2);
+  box-shadow:var(--sh-sm);
+  overflow:hidden;
+  margin-bottom:20px;
+}
+.hero.hero-split::before,.hero.hero-split::after{display:none}
+.hero.hero-split .hero-c{
+  padding:clamp(20px,3vw,30px);
+  gap:12px;
+  justify-content:center;
+  max-width:none;
+}
+.hero-tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hero.hero-split h1{
+  font-size:clamp(1.35rem,2.4vw,1.95rem);
+  line-height:1.18;
+  letter-spacing:-.02em;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.hero.hero-split .meta{flex-direction:column;gap:6px;font-size:.88rem}
+.hero.hero-split .btn{margin-top:4px;align-self:flex-start}
+.hero-media{
+  position:relative;
+  min-height:200px;
+  background:var(--inp);
+  overflow:hidden;
+}
+.hero-media i{
+  position:absolute;inset:0;display:block;
+  background-size:cover;background-position:center;
+  transition:transform .6s var(--ease);
+}
+.hero.hero-split:hover .hero-media i{transform:scale(1.03)}
+
+/* Barra de filtros + total */
+.toolbar-cat{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  margin:4px 0 8px;
+}
+.toolbar-cat .pills{margin:0;padding:0;flex:1;min-width:0}
+.cat-total,.sec-count{
+  flex:none;
+  font-size:.8rem;
+  font-weight:600;
+  color:var(--t3);
+  white-space:nowrap;
+}
+.sec{margin:28px 0 14px}
+
+/* Grade adaptativa: nunca deixa 2/3 da tela vazios */
+.grid.grid-1{grid-template-columns:1fr}
+.grid.grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ev.ev-wide{
+  display:grid;
+  grid-template-columns:minmax(260px,42%) 1fr;
+  align-items:stretch;
+}
+.ev.ev-wide .ev-img{aspect-ratio:auto;min-height:220px}
+.ev.ev-wide .ev-b{
+  justify-content:center;
+  padding:clamp(20px,3vw,30px);
+  gap:10px;
+}
+.ev.ev-wide h4{
+  font-size:clamp(1.25rem,2.1vw,1.65rem);
+  -webkit-line-clamp:2;
+}
+.ev-eyebrow{
+  font-size:.7rem;
+  font-weight:800;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--p2);
+}
+.ev-desc{
+  margin:0;
+  color:var(--t2);
+  font-size:.9rem;
+  line-height:1.5;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+}
+.ev-cta{margin-top:6px}
