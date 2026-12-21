@@ -82,12 +82,14 @@ export async function sincronizarPerfilUsuario(user) {
   return perfil;
 }
 
-export async function salvarDadosPerfil(uid, { nome, documento, vinculo }) {
+export async function salvarDadosPerfil(uid, { nome, documento, vinculo, genero, dataNascimento }) {
   if (!uid) throw new Error('Faça login para salvar seu perfil.');
   await update(ref(db, `${FIREBASE_PATHS.usuarios}/${uid}`), {
     nome: String(nome || '').trim(),
     documento: String(documento || '').trim(),
     vinculo: String(vinculo || '').trim(),
+    genero: String(genero || '').trim(),
+    dataNascimento: String(dataNascimento || '').trim(),
     atualizadoEm: new Date().toISOString()
   });
 }
@@ -379,4 +381,71 @@ export function observarInscricoesPortaria(eventoId, onUpdate, onError) {
       if (typeof onError === 'function') onError(err);
     }
   );
+}
+
+
+/* --------------------------------------------------------------------------
+   Pesquisa nativa do evento (v2.2.0)
+   -------------------------------------------------------------------------- */
+export async function carregarPesquisaEvento(eventoId) {
+  const snap = await get(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/pesquisa`));
+  if (!snap.exists()) return { anonima: false, perguntas: [] };
+  const val = snap.val() || {};
+  const perguntas = Array.isArray(val.perguntas) ? val.perguntas : Object.values(val.perguntas || {});
+  return {
+    anonima: Boolean(val.config?.anonima),
+    atualizadoEm: val.config?.atualizadoEm || '',
+    perguntas: perguntas.filter(Boolean)
+  };
+}
+
+export async function salvarPesquisaEvento(eventoId, { anonima = false, perguntas = [] }) {
+  const limpas = (Array.isArray(perguntas) ? perguntas : []).slice(0, 30).map((q, idx) => ({
+    id: String(q.id || `q${idx + 1}`),
+    tipo: ['nota', 'unica', 'multipla', 'texto'].includes(q.tipo) ? q.tipo : 'nota',
+    titulo: String(q.titulo || '').trim().slice(0, 220),
+    opcoes: Array.isArray(q.opcoes)
+      ? q.opcoes.map((o) => String(o || '').trim().slice(0, 120)).filter(Boolean).slice(0, 12)
+      : [],
+    obrigatoria: Boolean(q.obrigatoria)
+  })).filter((q) => q.titulo);
+
+  await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/pesquisa`), {
+    config: { anonima: Boolean(anonima), atualizadoEm: new Date().toISOString() },
+    perguntas: limpas
+  });
+  return { anonima: Boolean(anonima), perguntas: limpas };
+}
+
+export async function carregarRespostasPesquisa(eventoId, anonima = false) {
+  const node = anonima ? 'respostasAnonimas' : 'respostas';
+  const snap = await get(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/pesquisa/${node}`));
+  if (!snap.exists()) return [];
+  return Object.entries(snap.val() || {}).map(([id, v]) => ({ id, ...(v || {}) }));
+}
+
+export async function enviarRespostaPesquisa(eventoId, uid, { respostas, anonima = false, genero = '', faixaEtaria = '', nome = '', email = '' }) {
+  const agora = new Date().toISOString();
+  if (anonima) {
+    const rid = `a_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    await set(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/pesquisa/respostasAnonimas/${rid}`), {
+      genero: genero || 'Prefiro não informar',
+      faixaEtaria: faixaEtaria || 'Prefiro não informar',
+      respostas,
+      respondidoEm: agora
+    });
+  } else {
+    await set(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/pesquisa/respostas/${uid}`), {
+      nome: String(nome || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      genero: genero || 'Prefiro não informar',
+      faixaEtaria: faixaEtaria || 'Prefiro não informar',
+      respostas,
+      respondidoEm: agora
+    });
+  }
+  await update(ref(db, `${FIREBASE_PATHS.eventos}/${eventoId}/inscricoes/${uid}`), {
+    pesquisaRespondida: true,
+    pesquisaRespondidaEm: agora
+  });
 }

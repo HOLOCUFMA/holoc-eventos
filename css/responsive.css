@@ -180,3 +180,9 @@
   .cfg-savebar .btn { width: 100%; }
   .user-menu { right: -4px; width: min(270px, calc(100vw - 24px)); }
 }
+
+/* v2.2.0 — Pesquisa responsiva */
+@media (max-width: 780px) {
+  .pesq-demo-grid { grid-template-columns: minmax(0, 1fr); }
+  .pesq-bar-row { grid-template-columns: minmax(80px, 1fr) minmax(60px, 1.5fr) auto; font-size: .78rem; }
+}

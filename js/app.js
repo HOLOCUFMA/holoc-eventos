@@ -26,6 +26,10 @@ import {
   cadastrarNaPortaria,
   registrarCheckin,
   registrarCoffeeBreak,
+  carregarPesquisaEvento,
+  salvarPesquisaEvento,
+  carregarRespostasPesquisa,
+  enviarRespostaPesquisa,
   registrarPagamento,
   cancelarMinhaInscricao,
   alterarPapelCertificadoInscrito,
@@ -74,6 +78,11 @@ const state = {
   orgSub: 'cfg',
   orgInscritos: [],
   orgUnsub: null,
+  pesqLoadedFor: null,
+  pesqDraft: [],
+  pesqAnonimaDraft: false,
+  pesqRespostas: [],
+  pesqMode: 'editor',
   portariaMode: 'Entrada',
   portariaBusca: '',
   certPapel: 'participante',
@@ -293,6 +302,24 @@ function getProximoPremioSorteio(ev) {
     return { nome: '', index: lista.length, total: lista.length, restantes: 0, concluido: true, manual: false };
   }
   return { nome: lista[idxRest], index: idxRest + 1, total: lista.length, restantes, concluido: false, manual: false };
+}
+
+const GENEROS_OPCOES = ['Feminino', 'Masculino', 'Não binário', 'Outro', 'Prefiro não informar'];
+
+function calcularFaixaEtaria(dataNascimento) {
+  if (!dataNascimento) return 'Prefiro não informar';
+  const nasc = new Date(`${dataNascimento}T00:00:00`);
+  if (Number.isNaN(nasc.getTime())) return 'Prefiro não informar';
+  const hoje = new Date();
+  let idade = hoje.getFullYear() - nasc.getFullYear();
+  const m = hoje.getMonth() - nasc.getMonth();
+  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) idade--;
+  if (idade < 0 || idade > 120) return 'Prefiro não informar';
+  if (idade <= 17) return 'Até 17';
+  if (idade <= 24) return '18–24';
+  if (idade <= 34) return '25–34';
+  if (idade <= 44) return '35–44';
+  return '45+';
 }
 
 function renderBadgeStatus(ev) {
@@ -573,19 +600,24 @@ function vPerfil() {
             ${pagPendente ? `
               <button class="tk-act is-warn" type="button" data-a="open-pix-modal" data-ev="${escapeHtml(evento.id)}">${ic('ticket')}<span>Pix / instruções de pagamento</span></button>
             ` : ''}
-            ${evento.temCoffeeBreak && !inscricao.cancelado ? `
-              <div class="tk-act tk-act-static ${inscricao.coffeeRetirado ? 'is-ok' : ''}">
+            ${evento.temCoffeeBreak && !inscricao.cancelado ? (() => {
+              const pesqPendente = Boolean(evento.exigirPesquisaCoffee) && !inscricao.pesquisaRespondida && !inscricao.coffeeRetirado;
+              return `
+              <div class="tk-act tk-act-static ${inscricao.coffeeRetirado ? 'is-ok' : pesqPendente ? 'is-warn' : ''}">
                 ${ic('coffee')}
                 <span class="grow">${
                   inscricao.coffeeRetirado
                     ? `Coffee Break retirado (${formatarHoraCurta(inscricao.coffeeRetiradoEm)})`
+                    : pesqPendente
+                    ? 'Pesquisa pendente p/ Coffee Break'
                     : cbLiberado
                     ? (inscricao.presente ? 'Coffee Break liberado' : 'Coffee Break (confirme entrada)')
                     : 'Coffee Break (aguardando liberação)'
                 }</span>
-                ${cbLiberado && inscricao.presente && !inscricao.coffeeRetirado ? `<button class="btn btn-ok btn-sm" type="button" data-a="cb-self" data-ev="${escapeHtml(evento.id)}">Confirmar</button>` : ''}
-              </div>
-            ` : ''}
+                ${pesqPendente ? `<button class="btn btn-w btn-sm" type="button" data-a="open-pesq" data-ev="${escapeHtml(evento.id)}">Responder</button>` : ''}
+                ${!pesqPendente && cbLiberado && inscricao.presente && !inscricao.coffeeRetirado ? `<button class="btn btn-ok btn-sm" type="button" data-a="cb-self" data-ev="${escapeHtml(evento.id)}">Confirmar</button>` : ''}
+              </div>`;
+            })() : ''}
             ${temCert ? `
               <button class="tk-act is-ok" type="button" data-a="dl-cert" data-ev="${escapeHtml(evento.id)}">${ic('award')}<span>Baixar certificado (PDF)</span></button>
             ` : ''}
@@ -693,6 +725,13 @@ function vOrg() {
                 <p class="soft">Libera o botão de confirmação e o registro no balcão do Coffee Break para quem já entrou.</p>
               </div>
               <span class="tg"><input name="coffeeBreakLiberado" id="org-cb-release" type="checkbox" ${ev.coffeeBreakLiberado ? 'checked' : ''} ${ev.temCoffeeBreak ? '' : 'disabled'}><i></i></span>
+            </label>
+            <label class="cfg-tg ${ev.temCoffeeBreak ? '' : 'is-disabled'}" id="org-pesq-card">
+              <div class="grow">
+                <b>Exigir pesquisa antes do Coffee Break</b>
+                <p class="soft">Trava a retirada do Coffee Break até o participante responder a pesquisa na aba <b>Pesquisa</b>.</p>
+              </div>
+              <span class="tg"><input name="exigirPesquisaCoffee" id="org-exigir-pesq" type="checkbox" ${ev.exigirPesquisaCoffee ? 'checked' : ''} ${ev.temCoffeeBreak ? '' : 'disabled'}><i></i></span>
             </label>
             <label class="cfg-tg">
               <div class="grow">
@@ -906,13 +945,126 @@ function vOrg() {
           <div class="li">
             <div class="grow">
               <b>${escapeHtml(p.nome)}</b>
-              <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${p.presente ? 'Presente' : 'Ainda não entrou'}</p>
+              <p class="soft">${escapeHtml(p.documento || p.email || '')} · ${p.presente ? 'Presente' : 'Ainda não entrou'}${ev.exigirPesquisaCoffee ? ` · ${p.pesquisaRespondida ? '<span class="t-ok">Pesquisa OK</span>' : '<span class="t-warn">Pesquisa pendente</span>'}` : ''}</p>
             </div>
             <button type="button" class="btn ${p.coffeeRetirado ? 'btn-g' : 'btn-ok'}" data-a="validar-uid" data-uid="${escapeHtml(p.uid || p.id)}" data-mode="Coffee Break">
               ${p.coffeeRetirado ? `${ic('check')}Retirado` : 'Liberar Coffee'}
             </button>
           </div>
         `).join('') || '<p class="soft">Nenhum inscrito encontrado.</p>'}
+      </div>
+    `;
+  } else if (state.orgSub === 'pesq') {
+    const qs = Array.isArray(state.pesqDraft) ? state.pesqDraft : [];
+    const resp = Array.isArray(state.pesqRespostas) ? state.pesqRespostas : [];
+    const countMap = (fn) => {
+      const m = {};
+      resp.forEach((r) => { const k = fn(r) || 'Prefiro não informar'; m[k] = (m[k] || 0) + 1; });
+      return Object.entries(m).sort((a, b) => b[1] - a[1]);
+    };
+    const renderBars = (entries) => {
+      if (!entries.length) return '<p class="soft">Sem dados ainda.</p>';
+      const total = Math.max(1, resp.length);
+      return `<div class="pesq-bars">${entries.map(([lbl, n]) => {
+        const pct = Math.round((n / total) * 100);
+        return `<div class="pesq-bar-row"><span>${escapeHtml(lbl)}</span><div class="pesq-bar-track"><i style="width:${pct}%"></i></div><b>${n} (${pct}%)</b></div>`;
+      }).join('')}</div>`;
+    };
+    const genBars = renderBars(countMap((r) => r.genero));
+    const ageBars = renderBars(countMap((r) => r.faixaEtaria));
+
+    corpo = `
+      <div class="card sub on">
+        <div class="row-h wrap">
+          <div>
+            <h3>Pesquisa do evento</h3>
+            <p class="soft">Até <b>30 perguntas</b> por evento. ${ev.exigirPesquisaCoffee ? 'Ativa como trava obrigatória do Coffee Break.' : 'Ative em Configurações caso queira exigir antes do Coffee Break.'}</p>
+          </div>
+          <div class="acts">
+            <div class="seg">
+              <button type="button" class="${state.pesqMode === 'editor' ? 'on' : ''}" data-a="pesq-mode" data-m="editor">Perguntas (${qs.length}/30)</button>
+              <button type="button" class="${state.pesqMode === 'res' ? 'on' : ''}" data-a="pesq-mode" data-m="res">Respostas (${resp.length})</button>
+            </div>
+            <button type="button" class="btn btn-g" data-a="pesq-csv">${ic('dl')}Exportar CSV</button>
+          </div>
+        </div>
+
+        ${state.pesqMode === 'editor' ? `
+          <div class="pesq-editor">
+            <label class="cfg-tg" style="margin-bottom:14px">
+              <div class="grow">
+                <b>Pesquisa anônima</b>
+                <p class="soft">Separa as respostas da identificação (nome/e-mail) — o sistema continua sabendo quem respondeu só para liberar o Coffee Break.</p>
+              </div>
+              <span class="tg"><input id="pesq-anonima" type="checkbox" ${state.pesqAnonimaDraft ? 'checked' : ''}><i></i></span>
+            </label>
+            <div class="pesq-q-list" id="pesq-q-list">
+              ${qs.map((q, idx) => `
+                <div class="pesq-q-card" data-qi="${idx}">
+                  <div class="pesq-q-head">
+                    <b>Pergunta ${idx + 1}</b>
+                    <button type="button" class="btn btn-d btn-sm" data-a="pesq-del-q" data-i="${idx}">${ic('trash')}Remover</button>
+                  </div>
+                  <div class="form">
+                    <label class="f full">Enunciado<input class="inp pesq-q-titulo" data-i="${idx}" maxlength="220" value="${escapeHtml(q.titulo || '')}" placeholder="Ex.: Como você avalia o evento?"></label>
+                    <label class="f">Tipo de resposta
+                      <select class="inp pesq-q-tipo" data-i="${idx}">
+                        <option value="nota" ${q.tipo === 'nota' ? 'selected' : ''}>Nota (1 a 5 estrelas)</option>
+                        <option value="unica" ${q.tipo === 'unica' ? 'selected' : ''}>Escolha única</option>
+                        <option value="multipla" ${q.tipo === 'multipla' ? 'selected' : ''}>Múltipla escolha</option>
+                        <option value="texto" ${q.tipo === 'texto' ? 'selected' : ''}>Texto curto (até 400 car.)</option>
+                      </select>
+                    </label>
+                    <label class="cfg-tg" style="padding:10px 12px">
+                      <div class="grow"><b>Obrigatória</b></div>
+                      <span class="tg"><input class="pesq-q-obrig" data-i="${idx}" type="checkbox" ${q.obrigatoria ? 'checked' : ''}><i></i></span>
+                    </label>
+                    ${(q.tipo === 'unica' || q.tipo === 'multipla') ? `
+                      <label class="f full">Opções (uma por linha, até 12)
+                        <textarea class="inp pesq-q-opcoes" data-i="${idx}" rows="3" placeholder="Ótimo&#10;Bom&#10;Regular">${escapeHtml((q.opcoes || []).join('\n'))}</textarea>
+                      </label>
+                    ` : ''}
+                  </div>
+                </div>
+              `).join('') || '<p class="soft" style="padding:14px 0">Nenhuma pergunta adicionada ainda. Clique em <b>Adicionar pergunta</b> abaixo.</p>'}
+            </div>
+            <div class="acts wrap" style="margin-top:16px">
+              <button type="button" class="btn btn-g" data-a="pesq-add-q" ${qs.length >= 30 ? 'disabled' : ''}>${ic('plus')}Adicionar pergunta</button>
+              <button type="button" class="btn btn-p" data-a="pesq-save">Salvar pesquisa</button>
+            </div>
+          </div>
+        ` : `
+          <div class="pesq-results">
+            <div class="pesq-demo-grid">
+              <div class="pesq-res-card">
+                <h4>Público por gênero</h4>
+                ${genBars}
+              </div>
+              <div class="pesq-res-card">
+                <h4>Público por faixa etária</h4>
+                ${ageBars}
+              </div>
+            </div>
+            ${qs.map((q, idx) => {
+              const vals = resp.map((r) => r.respostas?.[q.id]).filter((v) => v !== undefined && v !== null && v !== '');
+              if (q.tipo === 'nota') {
+                const nums = vals.map(Number).filter((n) => n >= 1 && n <= 5);
+                const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1) : '—';
+                return `<div class="pesq-res-card"><h4>${idx + 1}. ${escapeHtml(q.titulo)}</h4><p class="pesq-avg">Média: <b>${avg}</b> / 5 <small class="soft">(${nums.length} resposta(s))</small></p></div>`;
+              }
+              if (q.tipo === 'unica' || q.tipo === 'multipla') {
+                const m = {};
+                vals.forEach((v) => {
+                  const arr = Array.isArray(v) ? v : [v];
+                  arr.forEach((x) => { const k = String(x || ''); if (k) m[k] = (m[k] || 0) + 1; });
+                });
+                const entries = Object.entries(m).sort((a, b) => b[1] - a[1]);
+                return `<div class="pesq-res-card"><h4>${idx + 1}. ${escapeHtml(q.titulo)}</h4>${renderBars(entries)}</div>`;
+              }
+              return `<div class="pesq-res-card"><h4>${idx + 1}. ${escapeHtml(q.titulo)}</h4><div class="pesq-text-list">${vals.slice(0, 12).map((t) => `<p>"${escapeHtml(String(t))}"</p>`).join('') || '<p class="soft">Sem respostas abertas ainda.</p>'}</div></div>`;
+            }).join('') || '<p class="soft">Configure as perguntas primeiro para ver o resumo.</p>'}
+          </div>
+        `}
       </div>
     `;
   } else if (state.orgSub === 'equ') {
@@ -1170,6 +1322,7 @@ function vOrg() {
       ${subBtn('por', 'Inscritos & Portaria')}
       ${ev.isPago ? subBtn('pag', 'Pagamentos') : ''}
       ${ev.temCoffeeBreak ? subBtn('cof', 'Coffee Break') : ''}
+      ${subBtn('pesq', 'Pesquisa')}
       ${subBtn('equ', 'Equipe')}
       ${subBtn('sor', 'Sorteio')}
       ${subBtn('cer', 'Certificados')}
@@ -1584,6 +1737,16 @@ function openEditarPerfilModal() {
           <label class="f">Nome completo (sai no certificado)<input class="inp" name="nome" required value="${escapeHtml(u.nome || state.user?.displayName || '')}"></label>
           <label class="f">CPF ou matrícula<input class="inp" name="documento" required value="${escapeHtml(u.documento || '')}" placeholder="000.000.000-00 ou matrícula"></label>
           <label class="f">Vínculo / curso<input class="inp" name="vinculo" value="${escapeHtml(u.vinculo || '')}" placeholder="Ex.: UFMA - Hotelaria"></label>
+          <div class="form">
+            <label class="f">Gênero (opcional)
+              <select class="inp" name="genero">
+                <option value="">Prefiro não informar</option>
+                ${GENEROS_OPCOES.filter((g) => g !== 'Prefiro não informar').map((g) => `<option value="${g}" ${u.genero === g ? 'selected' : ''}>${g}</option>`).join('')}
+              </select>
+            </label>
+            <label class="f">Data de nascimento (opcional)<input class="inp" type="date" name="dataNascimento" value="${escapeHtml(u.dataNascimento || '')}"></label>
+          </div>
+          <p class="soft" style="font-size:.78rem">Gênero e data de nascimento são opcionais (LGPD) e usados apenas de forma agregada nas pesquisas de público.</p>
           <button class="btn btn-p full" type="submit">Salvar dados</button>
           <div class="account-sep"></div>
           <button class="btn btn-d full" type="button" data-a="del-account">${ic('trash')}Excluir minha conta (LGPD)</button>
@@ -1591,6 +1754,98 @@ function openEditarPerfilModal() {
       </div>
     </form>
   `);
+}
+
+async function carregarPesquisaSeNecessario(eventoId) {
+  if (!eventoId) return;
+  try {
+    const data = await carregarPesquisaEvento(eventoId);
+    state.pesqLoadedFor = eventoId;
+    state.pesqAnonimaDraft = Boolean(data.anonima);
+    state.pesqDraft = Array.isArray(data.perguntas) ? data.perguntas : [];
+    state.pesqRespostas = await carregarRespostasPesquisa(eventoId, Boolean(data.anonima));
+    renderViewOnly();
+  } catch {
+    toast('Não foi possível carregar a pesquisa deste evento.');
+  }
+}
+
+function syncPesqDraftFromDom() {
+  const list = $('#pesq-q-list');
+  if (!list) return;
+  const anon = $('#pesq-anonima');
+  if (anon) state.pesqAnonimaDraft = anon.checked;
+  list.querySelectorAll('.pesq-q-card').forEach((card) => {
+    const i = Number(card.dataset.qi);
+    if (!state.pesqDraft[i]) return;
+    const t = card.querySelector('.pesq-q-titulo');
+    const tp = card.querySelector('.pesq-q-tipo');
+    const ob = card.querySelector('.pesq-q-obrig');
+    const op = card.querySelector('.pesq-q-opcoes');
+    if (t) state.pesqDraft[i].titulo = t.value;
+    if (tp) state.pesqDraft[i].tipo = tp.value;
+    if (ob) state.pesqDraft[i].obrigatoria = ob.checked;
+    if (op) state.pesqDraft[i].opcoes = op.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 12);
+  });
+}
+
+async function openPesquisaModal(eventoId) {
+  const item = state.meusInscritos.find((x) => x.evento.id === eventoId);
+  if (!item) return;
+  const { evento } = item;
+  let data;
+  try {
+    data = await carregarPesquisaEvento(eventoId);
+  } catch {
+    return toast('Não foi possível carregar as perguntas da pesquisa.');
+  }
+  const qs = data.perguntas || [];
+  if (!qs.length) return toast('A organização ainda não cadastrou perguntas para este evento.');
+  openModal(`
+    <form id="form-responder-pesq" class="sheet" data-ev="${escapeHtml(eventoId)}" data-anon="${data.anonima ? '1' : '0'}">
+      ${closeBtnHtml}
+      <div class="m-pad">
+        <span class="badge b-teal">${data.anonima ? 'Pesquisa anônima' : 'Pesquisa do evento'}</span>
+        <h2 style="margin:10px 0 4px">${escapeHtml(evento.titulo)}</h2>
+        <p class="soft" style="margin-bottom:18px">Ao enviar, seu Coffee Break será liberado automaticamente para validação na fila.</p>
+        <div class="stack-sm">
+          ${qs.map((q, idx) => `
+            <div class="pesq-modal-q">
+              <label class="f"><b>${idx + 1}. ${escapeHtml(q.titulo)}${q.obrigatoria ? ' <span class="t-warn">*</span>' : ''}</b></label>
+              ${q.tipo === 'nota' ? `
+                <div class="pesq-stars">
+                  ${[1, 2, 3, 4, 5].map((n) => `
+                    <label class="pesq-star-opt">
+                      <input type="radio" name="q_${escapeHtml(q.id)}" value="${n}" ${q.obrigatoria ? 'required' : ''}>
+                      <span>${n}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              ` : q.tipo === 'unica' ? `
+                <div class="pesq-opts">
+                  ${(q.opcoes || []).map((o) => `
+                    <label class="pesq-opt"><input type="radio" name="q_${escapeHtml(q.id)}" value="${escapeHtml(o)}" ${q.obrigatoria ? 'required' : ''}><span>${escapeHtml(o)}</span></label>
+                  `).join('')}
+                </div>
+              ` : q.tipo === 'multipla' ? `
+                <div class="pesq-opts">
+                  ${(q.opcoes || []).map((o) => `
+                    <label class="pesq-opt"><input type="checkbox" name="q_${escapeHtml(q.id)}" value="${escapeHtml(o)}"><span>${escapeHtml(o)}</span></label>
+                  `).join('')}
+                </div>
+              ` : `
+                <textarea class="inp" name="q_${escapeHtml(q.id)}" rows="2" maxlength="400" ${q.obrigatoria ? 'required' : ''} placeholder="Sua resposta (até 400 caracteres)..."></textarea>
+              `}
+            </div>
+          `).join('')}
+          <button class="btn btn-p full" type="submit">Enviar pesquisa e liberar Coffee Break</button>
+        </div>
+      </div>
+    </form>
+  `);
+  // Cache questions on form element for submission
+  const formEl = $('#form-responder-pesq');
+  if (formEl) formEl._qs = qs;
 }
 
 function openQrModal(eventoId) {
@@ -1740,7 +1995,7 @@ function openLgpdModal() {
    -------------------------------------------------------------------------- */
 const ACTIONS = {
   tab: (d) => { state.userMenuOpen = false; pararScanner(); state.tab = d.t; assinarPortariaSeNecessario(); render(); },
-  'org-sub': (d) => { pararScanner(); state.orgSub = d.k; renderViewOnly(); },
+  'org-sub': (d) => { pararScanner(); state.orgSub = d.k; renderViewOnly(); if (d.k === 'pesq') carregarPesquisaSeNecessario(state.orgEventoId); },
   cat: (d) => { state.cat = d.c; renderViewOnly(); },
   all: () => { state.cat = 'Todos'; state.q = ''; $('#q').value = ''; renderViewOnly(); },
   open: (d) => openEventoModal(d.id),
@@ -1855,6 +2110,59 @@ const ACTIONS = {
       toast('Não foi possível atualizar o pagamento.');
     }
   },
+  'open-pesq': (d) => openPesquisaModal(d.ev),
+  'pesq-mode': (d) => { syncPesqDraftFromDom(); state.pesqMode = d.m; renderViewOnly(); },
+  'pesq-add-q': () => {
+    syncPesqDraftFromDom();
+    if (state.pesqDraft.length >= 30) return toast('Limite máximo de 30 perguntas.');
+    state.pesqDraft.push({ id: `q${Date.now().toString(36)}`, tipo: 'nota', titulo: '', opcoes: [], obrigatoria: true });
+    renderViewOnly();
+  },
+  'pesq-del-q': (d) => {
+    syncPesqDraftFromDom();
+    state.pesqDraft.splice(Number(d.i), 1);
+    renderViewOnly();
+  },
+  'pesq-save': async () => {
+    syncPesqDraftFromDom();
+    try {
+      const saved = await salvarPesquisaEvento(state.orgEventoId, { anonima: state.pesqAnonimaDraft, perguntas: state.pesqDraft });
+      state.pesqDraft = saved.perguntas;
+      state.pesqAnonimaDraft = saved.anonima;
+      toast(`Pesquisa salva (${saved.perguntas.length} pergunta(s))!`);
+      renderViewOnly();
+    } catch {
+      toast('Não foi possível salvar a pesquisa.');
+    }
+  },
+  'pesq-csv': () => {
+    const qs = state.pesqDraft || [];
+    const resp = state.pesqRespostas || [];
+    if (!resp.length) return toast('Nenhuma resposta para exportar ainda.');
+    const anon = state.pesqAnonimaDraft;
+    const cols = [...(anon ? [] : ['Nome', 'E-mail']), 'Gênero', 'Faixa etária', 'Respondido em', ...qs.map((q) => q.titulo)];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [cols.map(esc).join(';')];
+    resp.forEach((r) => {
+      const line = [
+        ...(anon ? [] : [r.nome || '', r.email || '']),
+        r.genero || 'Prefiro não informar',
+        r.faixaEtaria || 'Prefiro não informar',
+        r.respondidoEm || '',
+        ...qs.map((q) => {
+          const v = r.respostas?.[q.id];
+          return Array.isArray(v) ? v.join(' | ') : (v ?? '');
+        })
+      ];
+      rows.push(line.map(esc).join(';'));
+    });
+    const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pesquisa-${state.orgEventoId || 'evento'}.csv`;
+    a.click();
+    toast('CSV da pesquisa baixado!');
+  },
   'cb-self': async (d) => {
     if (!state.user) return;
     try {
@@ -1881,7 +2189,11 @@ const ACTIONS = {
       await registrarCheckin(state.orgEventoId, p.uid || p.id, true);
       flash('g', `Entrada liberada: ${p.nome}`);
     } else {
-      if (!p.presente) return flash('y', 'Confirme a entrada antes');
+      if (!p.presente) return flash('r', 'Participante ainda não fez check-in');
+      const evAtivoCof = getEventoPorId(state.orgEventoId);
+      if (evAtivoCof?.exigirPesquisaCoffee && !p.pesquisaRespondida) {
+        return flash('y', 'Pesquisa pendente — peça para responder no ingresso');
+      }
       if (p.coffeeRetirado) return flash('y', `Já retirou às ${formatarHoraCurta(p.coffeeRetiradoEm)}`);
       if (!navigator.onLine) {
         const q = getPendingQueue(); q.push({ tipo: 'coffee', eventoId: state.orgEventoId, uid: p.uid || p.id });
@@ -2148,7 +2460,7 @@ document.addEventListener('submit', async (e) => {
       await recarregarDados();
     } else if (f.id === 'form-edit-perfil') {
       const fd = new FormData(f);
-      await salvarDadosPerfil(state.user.uid, { nome: fd.get('nome'), documento: fd.get('documento'), vinculo: fd.get('vinculo') });
+      await salvarDadosPerfil(state.user.uid, { nome: fd.get('nome'), documento: fd.get('documento'), vinculo: fd.get('vinculo'), genero: fd.get('genero') || '', dataNascimento: fd.get('dataNascimento') || '' });
       state.perfil = await sincronizarPerfilUsuario(state.user);
       closeModal(); toast('Perfil salvo!'); render();
     } else if (f.id === 'form-org-cfg') {
@@ -2161,7 +2473,7 @@ document.addEventListener('submit', async (e) => {
         titulo: fd.get('titulo'), dataInicio: fd.get('dataInicio'), inscricoesEncerramEm: fd.get('inscricoesEncerramEm') || '',
         vagasMaximas: Number(fd.get('vagasMaximas')) || 0, local: fd.get('local'), mapsUrl: String(fd.get('mapsUrl') || '').trim(), descricao: fd.get('descricao'),
         bannerUrl, inscricoesAbertas: Boolean(fd.get('inscricoesAbertas')),
-        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), coffeeBreakLiberado: Boolean(fd.get('coffeeBreakLiberado')),
+        temCoffeeBreak: Boolean(fd.get('temCoffeeBreak')), coffeeBreakLiberado: Boolean(fd.get('coffeeBreakLiberado')), exigirPesquisaCoffee: Boolean(fd.get('temCoffeeBreak') && fd.get('exigirPesquisaCoffee')),
         isPago: Boolean(fd.get('isPago')),
         valorInscricao: String(fd.get('valorInscricao') || '').trim(),
         pixChave: String(fd.get('pixChave') || '').trim(),
@@ -2169,6 +2481,35 @@ document.addEventListener('submit', async (e) => {
         pagamentoInstrucoes: String(fd.get('pagamentoInstrucoes') || '').trim()
       });
       toast('Configurações salvas!');
+      await recarregarDados();
+    } else if (f.id === 'form-responder-pesq') {
+      const evId = f.dataset.ev;
+      const anon = f.dataset.anon === '1';
+      const qs = f._qs || [];
+      const fd = new FormData(f);
+      const respostas = {};
+      for (const q of qs) {
+        if (q.tipo === 'multipla') {
+          const arr = fd.getAll(`q_${q.id}`).map(String);
+          if (q.obrigatoria && !arr.length) return toast(`Marque ao menos uma opção na pergunta: ${q.titulo}`);
+          respostas[q.id] = arr;
+        } else {
+          const val = String(fd.get(`q_${q.id}`) || '').trim();
+          if (q.obrigatoria && !val) return toast(`Responda a pergunta: ${q.titulo}`);
+          respostas[q.id] = q.tipo === 'nota' && val ? Number(val) : val;
+        }
+      }
+      const u = state.perfil || {};
+      await enviarRespostaPesquisa(evId, state.user.uid, {
+        respostas,
+        anonima: anon,
+        genero: u.genero || 'Prefiro não informar',
+        faixaEtaria: calcularFaixaEtaria(u.dataNascimento),
+        nome: u.nome || state.user?.displayName || '',
+        email: state.user?.email || ''
+      });
+      closeModal();
+      toast('Pesquisa enviada! Coffee Break liberado.');
       await recarregarDados();
     } else if (f.id === 'form-walkin') {
       const fd = new FormData(f);
@@ -2264,6 +2605,16 @@ document.addEventListener('change', async (e) => {
       if (!e.target.checked) cbRel.checked = false;
     }
     if (cbCard) cbCard.classList.toggle('is-disabled', !e.target.checked);
+    const pesqCb = $('#org-exigir-pesq');
+    const pesqCard = $('#org-pesq-card');
+    if (pesqCb) {
+      pesqCb.disabled = !e.target.checked;
+      if (!e.target.checked) pesqCb.checked = false;
+    }
+    if (pesqCard) pesqCard.classList.toggle('is-disabled', !e.target.checked);
+  } else if (e.target.classList.contains('pesq-q-tipo')) {
+    syncPesqDraftFromDom();
+    renderViewOnly();
   } else if (e.target.id === 'admin-sort') {
     state.adminSort = e.target.value;
     state.adminEvLimit = 10;

@@ -1757,3 +1757,145 @@ body:has(.modal.on) { overflow: hidden; }
     animation: none;
   }
 }
+
+
+/* ==========================================================================
+   v2.2.0 — Pesquisa nativa, resumo demográfico (gênero / faixa etária)
+   ========================================================================== */
+.t-ok { color: var(--ok2); font-weight: 600; }
+.t-warn { color: var(--am2); font-weight: 600; }
+
+.pesq-editor,
+.pesq-results {
+  margin-top: var(--s4);
+  display: grid;
+  gap: 14px;
+}
+.pesq-q-list {
+  display: grid;
+  gap: 12px;
+}
+.pesq-q-card {
+  background: var(--inp);
+  border: 1px solid var(--line);
+  border-radius: var(--rm);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.pesq-q-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pesq-q-head b { font-size: .92rem; color: var(--p2); }
+
+.pesq-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pesq-res-card {
+  background: var(--inp);
+  border: 1px solid var(--line);
+  border-radius: var(--rm);
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+}
+.pesq-res-card h4 { font-size: .94rem; color: var(--t); }
+.pesq-avg { font-size: 1.05rem; color: var(--t2); }
+.pesq-avg b { color: var(--am2); font-size: 1.35rem; }
+
+.pesq-bars {
+  display: grid;
+  gap: 8px;
+}
+.pesq-bar-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1.2fr) minmax(80px, 2fr) auto;
+  align-items: center;
+  gap: 10px;
+  font-size: .83rem;
+  color: var(--t2);
+}
+.pesq-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(var(--rgb-n), .14);
+  overflow: hidden;
+}
+.pesq-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--p), var(--ok));
+  transition: width .35s var(--ease);
+}
+.pesq-text-list {
+  display: grid;
+  gap: 6px;
+  color: var(--t2);
+  font-size: .86rem;
+}
+.pesq-text-list p {
+  padding: 8px 12px;
+  border-radius: var(--rs);
+  background: rgba(var(--rgb-n), .06);
+  border-left: 2px solid var(--p);
+}
+
+/* Modal de resposta da pesquisa */
+.pesq-modal-q {
+  padding: 14px;
+  border-radius: var(--rm);
+  background: var(--inp);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+.pesq-stars {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pesq-star-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.pesq-star-opt span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--rs);
+  border: 1px solid var(--line2);
+  background: var(--el);
+  color: var(--t2);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s, transform .14s;
+}
+.pesq-star-opt input:checked + span {
+  background: rgba(var(--rgb-am), .22);
+  border-color: var(--am);
+  color: var(--am2);
+  transform: scale(1.06);
+}
+.pesq-opts {
+  display: grid;
+  gap: 6px;
+}
+.pesq-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--rs);
+  border: 1px solid var(--line);
+  background: var(--el);
+  color: var(--t2);
+  font-size: .88rem;
+  cursor: pointer;
+  transition: border-color .16s, background .16s;
+}
+.pesq-opt:hover { border-color: rgba(var(--rgb-p), .5); }
+.pesq-opt input { accent-color: var(--p); width: 16px; height: 16px; }
